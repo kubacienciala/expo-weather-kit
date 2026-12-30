@@ -1,808 +1,466 @@
-import ExpoWeatherKit, {
-  CurrentWeather,
-  DayWeather,
-  HourWeather,
-  MinuteWeather,
-  WeatherAlert,
-  WeatherAttribution,
-  WeatherOptions,
-  WeatherQueryResult,
+import {
+  configure,
+  getProvider,
+  getWeatherAttribution,
+  getWeatherQuery,
+  type CurrentWeather,
+  type DayWeather,
+  type HourWeather,
+  type MinuteWeather,
+  type WeatherAttribution,
+  type WeatherQueryResult,
 } from 'expo-weather-kit';
-import { useState } from 'react';
+import { StatusBar } from 'expo-status-bar';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
-  SafeAreaView,
+  Linking,
+  Platform,
+  Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { CITIES, type City } from './cities';
+import { WeatherIcon } from './WeatherIcon';
+
+// Used on Android, web and in Expo Go. See server.mjs. The Android emulator reaches the computer
+// through 10.0.2.2.
+const localhost = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
+configure({
+  // Set EXPO_PUBLIC_WEATHER_PROVIDER=rest to try REST on iOS.
+  provider: process.env.EXPO_PUBLIC_WEATHER_PROVIDER === 'rest' ? 'rest' : 'auto',
+  rest: { baseUrl: process.env.EXPO_PUBLIC_WEATHER_PROXY_URL ?? `http://${localhost}:8787` },
+});
 
 export default function App() {
-  const [weather, setWeather] = useState<CurrentWeather | null>(null);
-  const [queryResult, setQueryResult] = useState<WeatherQueryResult | null>(
-    null
+  return (
+    <SafeAreaProvider>
+      <StatusBar style="light" />
+      <WeatherScreen />
+    </SafeAreaProvider>
   );
-  const [attribution, setAttribution] = useState<WeatherAttribution | null>(
-    null
-  );
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+}
 
-  // Default location: Kraków, Poland
-  const defaultLatitude = 50.2080466;
-  const defaultLongitude = 19.1660513;
+function WeatherScreen() {
+  const insets = useSafeAreaInsets();
+  const [city, setCity] = useState(CITIES[0]!);
+  // The city is stored with its weather, so an old answer never shows under a new name.
+  const [loaded, setLoaded] = useState<{ city: City; weather: WeatherQueryResult }>();
+  const [error, setError] = useState<{ city: City; message: string }>();
+  const [refreshing, setRefreshing] = useState(false);
+  const [attribution, setAttribution] = useState<WeatherAttribution>();
 
-  const [latitudeInput, setLatitudeInput] = useState(
-    defaultLatitude.toString()
-  );
-  const [longitudeInput, setLongitudeInput] = useState(
-    defaultLongitude.toString()
-  );
-  const [hourlyRangeHours, setHourlyRangeHours] = useState('24');
-  const [dailyRangeDays, setDailyRangeDays] = useState('7');
-
-  const resolvedLatitude =
-    parseFloat(latitudeInput.replace(',', '.')) || defaultLatitude;
-  const resolvedLongitude =
-    parseFloat(longitudeInput.replace(',', '.')) || defaultLongitude;
-
-  const fetchCurrentWeather = async () => {
-    setLoading(true);
-    setError(null);
-    setQueryResult(null);
+  const load = useCallback(async (target: City, isCurrent: () => boolean = () => true) => {
     try {
-      const result = await ExpoWeatherKit.getCurrentWeather(
-        resolvedLatitude,
-        resolvedLongitude
-      );
-      setWeather(result);
-    } catch (err) {
-      const errorMessage =
-        err instanceof Error ? err.message : 'Failed to fetch weather';
-      setError(errorMessage);
-      Alert.alert('Error', errorMessage);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchWeatherQuery = async () => {
-    setLoading(true);
-    setError(null);
-    setWeather(null);
-    try {
-      const options: WeatherOptions = {
-        latitude: resolvedLatitude,
-        longitude: resolvedLongitude,
+      const { name, ...location } = target;
+      const weather = await getWeatherQuery({
+        ...location,
         current: true,
         hourly: true,
         daily: true,
         minute: true,
         alerts: true,
-        availability: true,
-      };
-      const result = await ExpoWeatherKit.getWeatherQuery(options);
-      setQueryResult(result);
-    } catch (err) {
-      const errorMessage =
-        err instanceof Error ? err.message : 'Failed to fetch weather query';
-      setError(errorMessage);
-      Alert.alert('Error', errorMessage);
-    } finally {
-      setLoading(false);
+      });
+      if (!isCurrent()) return;
+      setLoaded({ city: target, weather });
+      setError(undefined);
+    } catch (reason) {
+      if (isCurrent()) setError({ city: target, message: (reason as Error).message });
     }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    load(city, () => active);
+    return () => {
+      active = false;
+    };
+  }, [city, load]);
+
+  useEffect(() => {
+    getWeatherAttribution().then(setAttribution, () => {});
+  }, []);
+
+  const refresh = async () => {
+    setRefreshing(true);
+    await load(city);
+    setRefreshing(false);
   };
 
-  const fetchWeatherQueryWithRange = async () => {
-    setLoading(true);
-    setError(null);
-    setWeather(null);
-    try {
-      const now = Date.now() / 1000;
-      const hours = Math.max(
-        1,
-        Math.min(168, Number(hourlyRangeHours.replace(',', '.')) || 0)
-      );
-      const days = Math.max(
-        1,
-        Math.min(15, Number(dailyRangeDays.replace(',', '.')) || 0)
-      );
-
-      const options: WeatherOptions = {
-        latitude: resolvedLatitude,
-        longitude: resolvedLongitude,
-        current: true,
-        hourly: true,
-        hourlyRange: {
-          start: now,
-          end: now + hours * 60 * 60,
-        },
-        daily: true,
-        dailyRange: {
-          start: now,
-          end: now + days * 24 * 60 * 60,
-        },
-        alerts: true,
-        availability: true,
-      };
-      const result = await ExpoWeatherKit.getWeatherQuery(options);
-      setQueryResult(result);
-    } catch (err) {
-      const errorMessage =
-        err instanceof Error
-          ? err.message
-          : 'Failed to fetch weather query with range';
-      setError(errorMessage);
-      Alert.alert('Error', errorMessage);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchAttribution = async () => {
-    setLoading(true);
-    setError(null);
-    setWeather(null);
-    setQueryResult(null);
-    setAttribution(null);
-    try {
-      const result = await ExpoWeatherKit.getWeatherAttribution();
-      setAttribution(result);
-    } catch (err) {
-      const errorMessage =
-        err instanceof Error
-          ? err.message
-          : 'Failed to fetch weather attribution';
-      setError(errorMessage);
-      Alert.alert('Error', errorMessage);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const weather = loaded?.city === city ? loaded.weather : undefined;
+  const failure = error?.city === city ? error.message : undefined;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={[styles.screen, { backgroundImage: skyFor(weather?.current) }]}>
       <ScrollView
-        style={styles.container}
-        contentContainerStyle={styles.content}>
-        <Text style={styles.header}>WeatherKit Example</Text>
-
-        <View style={styles.inputGroup}>
-          <Text style={styles.inputLabel}>Latitude</Text>
-          <TextInput
-            value={latitudeInput}
-            onChangeText={setLatitudeInput}
-            keyboardType='decimal-pad'
-            placeholder='Latitude'
-            style={styles.textInput}
-          />
-          <Text style={styles.inputLabel}>Longitude</Text>
-          <TextInput
-            value={longitudeInput}
-            onChangeText={setLongitudeInput}
-            keyboardType='decimal-pad'
-            placeholder='Longitude'
-            style={styles.textInput}
-          />
-          <View style={styles.rangeRow}>
-            <View style={styles.rangeColumn}>
-              <Text style={styles.inputLabel}>Hourly range (hours)</Text>
-              <TextInput
-                value={hourlyRangeHours}
-                onChangeText={setHourlyRangeHours}
-                keyboardType='number-pad'
-                placeholder='24'
-                style={styles.textInput}
-              />
-            </View>
-            <View style={styles.rangeColumn}>
-              <Text style={styles.inputLabel}>Daily range (days)</Text>
-              <TextInput
-                value={dailyRangeDays}
-                onChangeText={setDailyRangeDays}
-                keyboardType='number-pad'
-                placeholder='7'
-                style={styles.textInput}
-              />
-            </View>
-          </View>
-        </View>
-
-        <View style={styles.buttonGroup}>
-          <TouchableOpacity
-            style={styles.button}
-            onPress={fetchCurrentWeather}
-            disabled={loading}>
-            <Text style={styles.buttonText}>Current Weather</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.button}
-            onPress={fetchWeatherQuery}
-            disabled={loading}>
-            <Text style={styles.buttonText}>Full Query</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.button}
-            onPress={fetchWeatherQueryWithRange}
-            disabled={loading}>
-            <Text style={styles.buttonText}>Query with Range</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.button}
-            onPress={fetchAttribution}
-            disabled={loading}>
-            <Text style={styles.buttonText}>Get Attribution</Text>
-          </TouchableOpacity>
-        </View>
-
-        {loading && (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size='large' color='#007AFF' />
-            <Text style={styles.loadingText}>Loading weather data...</Text>
-          </View>
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: insets.top + 36, paddingBottom: insets.bottom + 96 },
+        ]}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor="#FFFFFF" />
+        }>
+        {failure ? (
+          <Card title="Couldn’t load the weather">
+            <Text style={styles.body}>{failure}</Text>
+            <Pressable accessibilityRole="button" onPress={refresh} style={styles.retry}>
+              <Text style={styles.strong}>Try again</Text>
+            </Pressable>
+          </Card>
+        ) : weather ? (
+          <Forecast city={city} weather={weather} />
+        ) : (
+          <ActivityIndicator color="#FFFFFF" size="large" style={styles.loading} />
         )}
-
-        {error && (
-          <View style={styles.group}>
-            <Text style={styles.groupHeader}>Error</Text>
-            <Text style={styles.errorText}>{error}</Text>
-          </View>
-        )}
-
-        {weather && (
-          <View style={styles.group}>
-            <Text style={styles.groupHeader}>Current Weather</Text>
-            <WeatherInfo weather={weather} />
-          </View>
-        )}
-
-        {queryResult && (
-          <View style={styles.group}>
-            <Text style={styles.groupHeader}>Weather Query Result</Text>
-            <WeatherQueryInfo result={queryResult} />
-          </View>
-        )}
-
-        {attribution && (
-          <View style={styles.group}>
-            <Text style={styles.groupHeader}>Weather Attribution</Text>
-            <AttributionInfo attribution={attribution} />
-          </View>
-        )}
+        {attribution && <Attribution attribution={attribution} />}
       </ScrollView>
-    </SafeAreaView>
-  );
-}
 
-function WeatherInfo({ weather }: { weather: CurrentWeather }) {
-  return (
-    <View style={styles.weatherContainer}>
-      <View style={styles.weatherRow}>
-        <Text style={styles.weatherLabel}>Temperature:</Text>
-        <Text style={styles.weatherValue}>
-          {weather.temperature.toFixed(1)} {weather.temperatureUnit}
-        </Text>
-      </View>
-      <View style={styles.weatherRow}>
-        <Text style={styles.weatherLabel}>Condition:</Text>
-        <Text style={styles.weatherValue}>{weather.condition}</Text>
-      </View>
-      <View style={styles.weatherRow}>
-        <Text style={styles.weatherLabel}>Humidity:</Text>
-        <Text style={styles.weatherValue}>
-          {(weather.humidity * 100).toFixed(1)}%
-        </Text>
-      </View>
-      <View style={styles.weatherRow}>
-        <Text style={styles.weatherLabel}>Wind Speed:</Text>
-        <Text style={styles.weatherValue}>
-          {weather.windSpeed.toFixed(1)} {weather.windSpeedUnit}
-        </Text>
-      </View>
-      <View style={styles.weatherRow}>
-        <Text style={styles.weatherLabel}>Wind Direction:</Text>
-        <Text style={styles.weatherValue}>
-          {weather.windDirection.toFixed(0)}°
-        </Text>
-      </View>
-      <View style={styles.weatherRow}>
-        <Text style={styles.weatherLabel}>Pressure:</Text>
-        <Text style={styles.weatherValue}>
-          {weather.pressure.toFixed(1)} {weather.pressureUnit}
-        </Text>
-      </View>
-      <View style={styles.weatherRow}>
-        <Text style={styles.weatherLabel}>UV Index:</Text>
-        <Text style={styles.weatherValue}>{weather.uvIndex}</Text>
-      </View>
-      <View style={styles.weatherRow}>
-        <Text style={styles.weatherLabel}>Visibility:</Text>
-        <Text style={styles.weatherValue}>
-          {weather.visibility.toFixed(1)} {weather.visibilityUnit}
-        </Text>
-      </View>
-      <View style={styles.weatherRow}>
-        <Text style={styles.weatherLabel}>Date:</Text>
-        <Text style={styles.weatherValue}>
-          {new Date(weather.date).toLocaleString()}
-        </Text>
+      <View style={[styles.tabs, { bottom: Math.max(insets.bottom, 16) }]}>
+        {CITIES.map((item) => (
+          <Pressable
+            key={item.name}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: item === city }}
+            onPress={() => setCity(item)}
+            style={[styles.tab, item === city && styles.tabSelected]}>
+            <Text numberOfLines={1} style={[styles.tabText, item === city && styles.strong]}>
+              {item.name}
+            </Text>
+          </Pressable>
+        ))}
       </View>
     </View>
   );
 }
 
-function WeatherQueryInfo({ result }: { result: WeatherQueryResult }) {
+function Forecast({ city, weather }: { city: City; weather: WeatherQueryResult }) {
+  const { current, hourly = [], daily = [], minute, alerts = [] } = weather;
+  const today = daily[0];
+  if (!current) return null;
+
   return (
-    <View style={styles.queryContainer}>
-      {result.current && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Current Weather</Text>
-          <View style={styles.weatherRow}>
-            <Text style={styles.weatherLabel}>Temperature:</Text>
-            <Text style={styles.weatherValue}>
-              {result.current.temperature.toFixed(1)}{' '}
-              {result.current.temperatureUnit}
-            </Text>
-          </View>
-          <View style={styles.weatherRow}>
-            <Text style={styles.weatherLabel}>Condition:</Text>
-            <Text style={styles.weatherValue}>{result.current.condition}</Text>
-          </View>
-          <View style={styles.weatherRow}>
-            <Text style={styles.weatherLabel}>Humidity:</Text>
-            <Text style={styles.weatherValue}>
-              {(result.current.humidity * 100).toFixed(1)}%
-            </Text>
-          </View>
-        </View>
-      )}
-
-      {result.hourly && result.hourly.length > 0 && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>
-            Hourly Forecast ({result.hourly.length} hours)
+    <>
+      <View style={styles.header}>
+        <Text style={styles.city}>{city.name}</Text>
+        <Text style={styles.temperature}>{degrees(current.temperature)}</Text>
+        <Text style={styles.condition}>{current.conditionDescription}</Text>
+        {today && (
+          <Text style={styles.highLow}>
+            H:{degrees(today.high)} L:{degrees(today.low)}
           </Text>
-          {result.hourly.slice(0, 8).map((hour: HourWeather, index: number) => (
-            <View key={index} style={styles.forecastItem}>
-              <View style={styles.forecastHeader}>
-                <Text style={styles.forecastTime}>
-                  {new Date(hour.date * 1000).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </Text>
-                <Text style={styles.forecastCondition}>{hour.condition}</Text>
-              </View>
-              <Text style={styles.forecastValue}>
-                {hour.temperature.toFixed(1)} {hour.temperatureUnit} (feels like{' '}
-                {hour.apparentTemperature.toFixed(1)}{' '}
-                {hour.apparentTemperatureUnit})
-              </Text>
-              <Text style={styles.forecastDetails}>
-                Precip: {(hour.precipitationChance * 100).toFixed(0)}% |
-                Humidity: {(hour.humidity * 100).toFixed(0)}% | Wind:{' '}
-                {hour.windSpeed.toFixed(1)} {hour.windSpeedUnit}
-              </Text>
-            </View>
-          ))}
-          {result.hourly.length > 8 && (
-            <Text style={styles.moreText}>
-              ... and {result.hourly.length - 8} more hours
-            </Text>
-          )}
-        </View>
-      )}
-
-      {result.daily && result.daily.length > 0 && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>
-            Daily Forecast ({result.daily.length} days)
-          </Text>
-          {result.daily.slice(0, 7).map((day: DayWeather, index: number) => (
-            <View key={index} style={styles.forecastItem}>
-              <View style={styles.forecastHeader}>
-                <Text style={styles.forecastTime}>
-                  {new Date(day.date * 1000).toLocaleDateString(undefined, {
-                    weekday: 'short',
-                    month: 'short',
-                    day: 'numeric',
-                  })}
-                </Text>
-                <Text style={styles.forecastCondition}>{day.condition}</Text>
-              </View>
-              <Text style={styles.forecastValue}>
-                High: {day.high.toFixed(1)} {day.highUnit} | Low:{' '}
-                {day.low.toFixed(1)} {day.lowUnit}
-              </Text>
-            </View>
-          ))}
-          {result.daily.length > 7 && (
-            <Text style={styles.moreText}>
-              ... and {result.daily.length - 7} more days
-            </Text>
-          )}
-        </View>
-      )}
-
-      {result.minute &&
-        Array.isArray(result.minute) &&
-        result.minute.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>
-              Minute Forecast ({result.minute.length} minutes)
-            </Text>
-            {result.minute
-              .slice(0, 12)
-              .map((minute: MinuteWeather, index: number) => (
-                <View key={index} style={styles.forecastItem}>
-                  <View style={styles.forecastHeader}>
-                    <Text style={styles.forecastTime}>
-                      {new Date(minute.date * 1000).toLocaleTimeString([], {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </Text>
-                    <Text style={styles.forecastValue}>
-                      {(minute.precipitationChance * 100).toFixed(0)}%
-                    </Text>
-                  </View>
-                  <Text style={styles.forecastDetails}>
-                    {minute.precipitationDescription} - Intensity:{' '}
-                    {minute.precipitationIntensity.toFixed(2)}{' '}
-                    {minute.precipitationIntensityUnit}
-                  </Text>
-                </View>
-              ))}
-            {result.minute.length > 12 && (
-              <Text style={styles.moreText}>
-                ... and {result.minute.length - 12} more minutes
-              </Text>
-            )}
-          </View>
         )}
+      </View>
 
-      {result.minute === null && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Minute Forecast</Text>
-          <Text style={styles.sectionText}>
-            Not available for this location
-          </Text>
-        </View>
+      {alerts.map((alert, index) => (
+        <Card key={index} title={`${alert.severity} weather alert`}>
+          <Text style={styles.strong}>{alert.summary}</Text>
+          <Text style={styles.caption}>{[alert.region, alert.source].filter(Boolean).join(' · ')}</Text>
+        </Card>
+      ))}
+
+      {minute && minute.some((item) => item.precipitationIntensity > 0) && (
+        <NextHour minutes={minute} />
       )}
+      {hourly.length > 0 && <Hourly hours={hourly.slice(0, 24)} timezone={city.timezone} />}
+      {daily.length > 0 && (
+        <Daily days={daily} timezone={city.timezone} current={current.temperature} />
+      )}
+      <Details current={current} today={today} timezone={city.timezone} />
+    </>
+  );
+}
 
-      {result.alerts && result.alerts.length > 0 && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>
-            Weather Alerts ({result.alerts.length})
-          </Text>
-          {result.alerts.map((alert: WeatherAlert, index: number) => (
-            <View key={index} style={styles.alertItem}>
-              <Text style={styles.alertSeverity}>
-                {alert.severity.toUpperCase()}
-              </Text>
-              <Text style={styles.alertSummary}>{alert.summary}</Text>
-              <Text style={styles.alertSource}>Source: {alert.source}</Text>
-              {alert.region && (
-                <Text style={styles.alertRegion}>Region: {alert.region}</Text>
-              )}
+function NextHour({ minutes }: { minutes: MinuteWeather[] }) {
+  const peak = Math.max(...minutes.map((item) => item.precipitationIntensity));
+  return (
+    <Card title="Next hour">
+      <View style={styles.minutes}>
+        {minutes.slice(0, 60).map((item) => (
+          <View
+            key={item.date}
+            style={[
+              styles.minute,
+              { height: `${Math.max(4, (item.precipitationIntensity / peak) * 100)}%` },
+            ]}
+          />
+        ))}
+      </View>
+      <View style={styles.between}>
+        <Text style={styles.caption}>Now</Text>
+        <Text style={styles.caption}>30 min</Text>
+        <Text style={styles.caption}>60 min</Text>
+      </View>
+    </Card>
+  );
+}
+
+function Hourly({ hours, timezone }: { hours: HourWeather[]; timezone: string }) {
+  return (
+    <Card title="Hourly forecast">
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hours}>
+        {hours.map((hour, index) => (
+          <View key={hour.date} style={styles.hour}>
+            <Text style={styles.strong}>
+              {index === 0 ? 'Now' : format(hour.date, timezone, { hour: '2-digit', hourCycle: 'h23' })}
+            </Text>
+            <View style={styles.hourIcon}>
+              <WeatherIcon condition={hour.condition} isDaylight={hour.isDaylight} />
+              <Chance value={hour.precipitationChance} />
             </View>
-          ))}
-        </View>
-      )}
+            <Text style={styles.value}>{degrees(hour.temperature)}</Text>
+          </View>
+        ))}
+      </ScrollView>
+    </Card>
+  );
+}
 
-      {result.alerts && result.alerts.length === 0 && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Weather Alerts</Text>
-          <Text style={styles.sectionText}>No active weather alerts</Text>
-        </View>
-      )}
+function Daily({ days, timezone, current }: { days: DayWeather[]; timezone: string; current: number }) {
+  const min = Math.min(...days.map((day) => day.low));
+  const max = Math.max(...days.map((day) => day.high));
+  const position = (value: number) =>
+    Math.min(100, Math.max(0, ((value - min) / (max - min || 1)) * 100));
 
-      {result.availability && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Data Availability</Text>
-          <Text style={styles.sectionText}>
-            Alert Availability: {result.availability.alertAvailability}
+  return (
+    <Card title={`${days.length}-day forecast`}>
+      {days.map((day, index) => (
+        <View key={day.date} style={[styles.day, index > 0 && styles.separator]}>
+          <Text style={[styles.value, styles.dayName]}>
+            {index === 0 ? 'Today' : format(day.date, timezone, { weekday: 'short' })}
           </Text>
-          <Text style={styles.sectionText}>
-            Minute Forecast Availability:{' '}
-            {result.availability.minuteAvailability}
-          </Text>
+          <View style={styles.dayIcon}>
+            <WeatherIcon condition={day.condition} size={26} />
+            <Chance value={day.precipitationChance} />
+          </View>
+          <Text style={[styles.value, styles.low]}>{degrees(day.low)}</Text>
+          <View style={styles.track}>
+            <View
+              style={[
+                styles.range,
+                {
+                  left: `${position(day.low)}%`,
+                  right: `${100 - position(day.high)}%`,
+                  backgroundImage: `linear-gradient(to right, ${heat(day.low)}, ${heat(day.high)})`,
+                },
+              ]}
+            />
+            {index === 0 && <View style={[styles.now, { left: `${position(current)}%` }]} />}
+          </View>
+          <Text style={[styles.value, styles.high]}>{degrees(day.high)}</Text>
         </View>
-      )}
+      ))}
+    </Card>
+  );
+}
+
+function Details({
+  current,
+  today,
+  timezone,
+}: {
+  current: CurrentWeather;
+  today?: DayWeather;
+  timezone: string;
+}) {
+  const time = (seconds?: number) =>
+    seconds ? format(seconds, timezone, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '–';
+  return (
+    <View style={styles.grid}>
+      <Tile title="UV index" value={`${current.uvIndex}`} note={words(current.uvIndexCategory)}>
+        <View style={styles.uv}>
+          <View style={[styles.now, { left: `${Math.min(current.uvIndex / 11, 1) * 100}%` }]} />
+        </View>
+      </Tile>
+      <Tile title="Sunset" value={time(today?.sunset)} note={`Sunrise ${time(today?.sunrise)}`} />
+      <Tile
+        title="Wind"
+        value={`${Math.round(current.windSpeed)} km/h`}
+        note={current.windCompassDirection && `From ${words(current.windCompassDirection).toLowerCase()}`}>
+        {current.windGust != null && (
+          <Text style={styles.caption}>Gusts {Math.round(current.windGust)} km/h</Text>
+        )}
+      </Tile>
+      <Tile
+        title="Precipitation"
+        value={`${(today?.precipitationAmount ?? 0).toFixed(1)} mm`}
+        note={today && `${Math.round(today.precipitationChance * 100)}% chance today`}
+      />
+      <Tile
+        title="Feels like"
+        value={degrees(current.apparentTemperature)}
+        note={`Actual ${degrees(current.temperature)}`}
+      />
+      <Tile
+        title="Humidity"
+        value={`${Math.round(current.humidity * 100)}%`}
+        note={current.dewPoint == null ? undefined : `Dew point ${degrees(current.dewPoint)}`}
+      />
+      <Tile title="Visibility" value={`${Math.round(current.visibility / 1000)} km`} />
+      <Tile
+        title="Pressure"
+        value={`${Math.round(current.pressure)}`}
+        note={`mbar${current.pressureTrend ? `, ${current.pressureTrend}` : ''}`}
+      />
     </View>
   );
 }
 
-function AttributionInfo({ attribution }: { attribution: WeatherAttribution }) {
+function Attribution({ attribution }: { attribution: WeatherAttribution }) {
   return (
-    <View style={styles.queryContainer}>
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Service Name</Text>
-        <Text style={styles.sectionText}>{attribution.serviceName}</Text>
-      </View>
+    <Pressable
+      accessibilityRole="link"
+      onPress={() => Linking.openURL(attribution.legalPageURL)}
+      style={styles.attribution}>
+      <Image
+        source={{ uri: attribution.combinedMarkDarkURL }}
+        accessibilityLabel={attribution.serviceName}
+        resizeMode="contain"
+        style={styles.mark}
+      />
+      <Text style={[styles.caption, styles.link]}>Other data sources</Text>
+      <Text style={styles.caption}>
+        {getProvider() === 'native' ? 'Native WeatherKit' : 'WeatherKit REST API'}
+      </Text>
+    </Pressable>
+  );
+}
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Legal Attribution Text</Text>
-        <Text style={styles.sectionText}>
-          {attribution.legalAttributionText}
-        </Text>
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Legal Page URL</Text>
-        <Text style={styles.sectionText}>{attribution.legalPageURL}</Text>
-      </View>
-
-      {attribution.combinedMarkLightURL && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Combined Mark (Light)</Text>
-          <Image
-            source={{ uri: attribution.combinedMarkLightURL }}
-            style={styles.attributionImage}
-            resizeMode='contain'
-          />
-          <Text style={styles.sectionText}>
-            {attribution.combinedMarkLightURL}
-          </Text>
-        </View>
-      )}
-
-      {attribution.combinedMarkDarkURL && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Combined Mark (Dark)</Text>
-          <View style={styles.darkImageContainer}>
-            <Image
-              source={{ uri: attribution.combinedMarkDarkURL }}
-              style={styles.attributionImage}
-              resizeMode='contain'
-            />
-          </View>
-          <Text style={styles.sectionText}>
-            {attribution.combinedMarkDarkURL}
-          </Text>
-        </View>
-      )}
-
-      {attribution.squareMarkURL && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Square Mark</Text>
-          <Image
-            source={{ uri: attribution.squareMarkURL }}
-            style={{ ...styles.attributionImage, width: 64, height: 64 }}
-            resizeMode='contain'
-          />
-          <Text style={styles.sectionText}>{attribution.squareMarkURL}</Text>
-        </View>
-      )}
+function Card({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={styles.card}>
+      <Text style={styles.title}>{title}</Text>
+      {children}
     </View>
   );
+}
+
+function Tile(props: { title: string; value: string; note?: string; children?: ReactNode }) {
+  return (
+    <View style={[styles.card, styles.tile]}>
+      <Text style={styles.title}>{props.title}</Text>
+      <Text style={styles.tileValue}>{props.value}</Text>
+      {props.children}
+      {props.note && <Text style={[styles.body, styles.tileNote]}>{props.note}</Text>}
+    </View>
+  );
+}
+
+function Chance({ value }: { value: number }) {
+  return value >= 0.1 ? <Text style={styles.chance}>{Math.round(value * 10) * 10}%</Text> : null;
+}
+
+const degrees = (value: number) => `${Math.round(value) || 0}°`;
+
+const words = (code: string) =>
+  code.charAt(0).toUpperCase() + code.slice(1).replace(/([A-Z])/g, (letter) => ` ${letter.toLowerCase()}`);
+
+const format = (seconds: number, timeZone: string, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat('en-GB', { timeZone, ...options }).format(seconds * 1000);
+
+function heat(celsius: number): string {
+  if (celsius < 0) return '#7CC4FF';
+  if (celsius < 8) return '#6FE0E6';
+  if (celsius < 15) return '#8FE388';
+  if (celsius < 21) return '#F4DD52';
+  if (celsius < 28) return '#FFB13D';
+  return '#FF6B4A';
+}
+
+function skyFor(current?: CurrentWeather): string {
+  const [top, bottom] = skyColors(current);
+  return `linear-gradient(to bottom, ${top}, ${bottom})`;
+}
+
+function skyColors(current?: CurrentWeather): [string, string] {
+  if (!current) return ['#2B5C93', '#4E86B8'];
+  const { condition, isDaylight = true } = current;
+  if (/snow|flurries|blizzard|sleet|wintry/i.test(condition)) {
+    return isDaylight ? ['#4A6484', '#7D97B3'] : ['#1B2740', '#4A5E7E'];
+  }
+  if (/rain|drizzle|storm|hurricane|showers/i.test(condition)) {
+    return isDaylight ? ['#37495F', '#5E7890'] : ['#131B2B', '#34455C'];
+  }
+  if (!isDaylight) return ['#0B1030', '#3B3F78'];
+  if (/^cloudy$|mostlyCloudy|fog|haze|smok/i.test(condition)) return ['#4B6A8A', '#7893AC'];
+  return ['#1F6FC0', '#5BA3DB'];
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#eee',
-  },
-  content: {
-    paddingBottom: 20,
-  },
-  header: {
-    fontSize: 30,
-    fontWeight: 'bold',
-    margin: 20,
-    textAlign: 'center',
-  },
-  buttonGroup: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    marginHorizontal: 10,
-    marginBottom: 20,
-  },
-  button: {
-    backgroundColor: '#007AFF',
-    paddingHorizontal: 15,
-    paddingVertical: 10,
-    borderRadius: 8,
-    margin: 5,
-  },
-  buttonText: {
-    color: '#fff',
-    fontWeight: '600',
-    fontSize: 14,
-  },
-  inputGroup: {
-    marginHorizontal: 20,
-    marginBottom: 12,
-    padding: 16,
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 2,
-  },
-  inputLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#555',
-    marginBottom: 6,
-  },
-  textInput: {
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginBottom: 12,
-    fontSize: 14,
-    backgroundColor: '#fafafa',
-  },
-  rangeRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  rangeColumn: {
-    flex: 1,
-  },
-  groupHeader: {
-    fontSize: 20,
-    fontWeight: '600',
-    marginBottom: 15,
-  },
-  group: {
-    margin: 20,
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    padding: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  loadingContainer: {
-    marginTop: 20,
-    alignItems: 'center',
-  },
-  loadingText: {
-    marginTop: 10,
-    color: '#666',
-  },
-  errorText: {
-    color: '#ff3b30',
-    fontSize: 14,
-  },
-  weatherContainer: {
-    marginTop: 10,
-  },
-  queryContainer: {
-    marginTop: 10,
-  },
-  section: {
-    marginTop: 15,
-    paddingTop: 15,
-    borderTopWidth: 1,
-    borderTopColor: '#f0f0f0',
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    marginBottom: 8,
-    color: '#007AFF',
-  },
-  sectionText: {
-    fontSize: 14,
-    color: '#666',
-    marginBottom: 4,
-  },
-  attributionImage: {
-    width: '100%',
-    height: 10,
-    marginVertical: 10,
-  },
-  darkImageContainer: {
-    backgroundColor: '#1c1c1e',
-    borderRadius: 8,
-    padding: 10,
-    marginVertical: 10,
-  },
-  forecastItem: {
-    marginTop: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    backgroundColor: '#f9f9f9',
-    borderRadius: 6,
-  },
-  forecastHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  forecastTime: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#333',
-  },
-  forecastCondition: {
+  screen: { flex: 1, backgroundColor: '#2B5C93' },
+  content: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: 16, gap: 10 },
+  loading: { marginTop: 160 },
+  header: { alignItems: 'center', marginBottom: 28 },
+  city: { color: '#FFFFFF', fontSize: 34 },
+  temperature: { color: '#FFFFFF', fontSize: 100, lineHeight: 112, fontWeight: '200', paddingLeft: 24 },
+  condition: { color: '#FFFFFF', fontSize: 20, fontWeight: '500', opacity: 0.85 },
+  highLow: { color: '#FFFFFF', fontSize: 20, fontWeight: '500', marginTop: 2 },
+  card: { backgroundColor: 'rgba(12, 32, 64, 0.26)', borderRadius: 18, padding: 14, gap: 8 },
+  title: {
+    color: '#FFFFFF',
+    opacity: 0.7,
     fontSize: 12,
-    color: '#666',
-    fontStyle: 'italic',
-  },
-  forecastValue: {
-    fontSize: 14,
-    color: '#333',
-    fontWeight: '500',
-    marginBottom: 2,
-  },
-  forecastDetails: {
-    fontSize: 12,
-    color: '#666',
-  },
-  moreText: {
-    fontSize: 12,
-    fontStyle: 'italic',
-    color: '#999',
-    marginTop: 8,
-    textAlign: 'center',
-  },
-  alertItem: {
-    marginTop: 10,
-    padding: 12,
-    backgroundColor: '#fff3cd',
-    borderRadius: 6,
-    borderLeftWidth: 4,
-    borderLeftColor: '#ffc107',
-  },
-  alertSeverity: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: '#856404',
-    marginBottom: 4,
+    fontWeight: '600',
+    letterSpacing: 0.4,
     textTransform: 'uppercase',
   },
-  alertSummary: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 4,
+  body: { color: '#FFFFFF', fontSize: 14, lineHeight: 19 },
+  strong: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
+  value: { color: '#FFFFFF', fontSize: 19, fontWeight: '500' },
+  caption: { color: '#FFFFFF', opacity: 0.75, fontSize: 13 },
+  chance: { color: '#A5E1FF', fontSize: 12, fontWeight: '700' },
+  retry: { alignSelf: 'flex-start', paddingVertical: 12 },
+  between: { flexDirection: 'row', justifyContent: 'space-between' },
+  minutes: { flexDirection: 'row', alignItems: 'flex-end', height: 56, gap: 2 },
+  minute: { flex: 1, borderRadius: 2, backgroundColor: '#7CD0FF' },
+  hours: { gap: 22, paddingTop: 4 },
+  hour: { alignItems: 'center', minWidth: 34, gap: 8 },
+  hourIcon: { height: 46, alignItems: 'center', justifyContent: 'center' },
+  day: { flexDirection: 'row', alignItems: 'center', minHeight: 48 },
+  separator: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255, 255, 255, 0.3)' },
+  dayName: { width: 62 },
+  dayIcon: { width: 46, alignItems: 'center' },
+  low: { width: 46, textAlign: 'right', opacity: 0.65 },
+  high: { width: 40, textAlign: 'right' },
+  track: { flex: 1, height: 5, borderRadius: 3, marginLeft: 10, backgroundColor: 'rgba(0, 0, 0, 0.2)' },
+  range: { position: 'absolute', top: 0, bottom: 0, borderRadius: 3 },
+  now: {
+    position: 'absolute',
+    top: -1.5,
+    width: 8,
+    height: 8,
+    marginLeft: -4,
+    borderRadius: 4,
+    backgroundColor: '#FFFFFF',
+    boxShadow: '0 0 0 2px rgba(20, 40, 70, 0.5)',
   },
-  alertSource: {
-    fontSize: 12,
-    color: '#666',
-    marginTop: 4,
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  tile: { flexGrow: 1, flexBasis: '46%', minHeight: 140 },
+  tileValue: { color: '#FFFFFF', fontSize: 30 },
+  tileNote: { marginTop: 'auto' },
+  uv: {
+    height: 5,
+    borderRadius: 3,
+    backgroundImage: 'linear-gradient(to right, #6BD66B, #F4DD52, #FF9A3D, #F2506A, #B565E0)',
   },
-  alertRegion: {
-    fontSize: 12,
-    color: '#666',
-    marginTop: 2,
-  },
-  weatherRow: {
+  attribution: { alignItems: 'center', gap: 6, paddingVertical: 20 },
+  mark: { width: 110, height: 22 },
+  link: { textDecorationLine: 'underline' },
+  tabs: {
+    position: 'absolute',
+    alignSelf: 'center',
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
+    maxWidth: '94%',
+    padding: 4,
+    borderRadius: 26,
+    backgroundColor: 'rgba(16, 30, 54, 0.86)',
   },
-  weatherLabel: {
-    fontSize: 16,
-    color: '#666',
-    flex: 1,
-  },
-  weatherValue: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#000',
-    flex: 1,
-    textAlign: 'right',
-  },
+  tab: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 13, borderRadius: 22, flexShrink: 1 },
+  tabSelected: { backgroundColor: 'rgba(255, 255, 255, 0.2)' },
+  tabText: { color: '#FFFFFF', fontSize: 14 },
 });

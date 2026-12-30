@@ -8,7 +8,10 @@ __mocks__
 __tests__
 
 /babel.config.js
-/android/src/androidTest/
-/android/src/test/
-/android/build/
+/tsconfig.json
 /example/
+/eslint.config.js
+/tests-node/
+/src/__tests__/
+/build/__tests__/
+/docs/
