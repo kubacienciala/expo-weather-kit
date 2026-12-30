@@ -50,7 +50,7 @@ The REST API needs a token signed with a private key. **The key must stay on a s
 In your Apple Developer account:
 
 - [Keys](https://developer.apple.com/account/resources/authkeys/list): create a key with **WeatherKit** enabled and download the `.p8` file. Note its Key ID.
-- [Identifiers](https://developer.apple.com/account/resources/identifiers/list): create a **Services ID**, e.g. `com.example.weatherkit-client`.
+- [Identifiers](https://developer.apple.com/account/resources/identifiers/list): create a **Services ID**, e.g. `com.example.weatherkit-client`. An App ID with WeatherKit enabled worked too when we tried it, but Apple only documents Services IDs.
 
 ### 2. Deploy the proxy
 
@@ -144,6 +144,8 @@ The functions are also available on the default export: `ExpoWeatherKit.getCurre
 | `timezone`                   | REST only. IANA zone of the location, used to split days. Defaults to the device's zone.          |
 
 Only the requested data sets are fetched and returned. Apple limits ranges: each request returns up to 10 days, forecasts reach 10 days ahead, and history starts on August 1, 2021.
+
+Without `hourlyRange`, hours start with the current one, but how many you get varies. REST returns about a day, or about 10 days together with `daily`. Set the range when the length matters.
 
 An empty `alerts` array means there are no alerts _or_ the region doesn't support them. Check `availability` to tell which.
 

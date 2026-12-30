@@ -95,7 +95,7 @@ export type RestWeather = {
 
 export type RestAttribution = {
   serviceName?: string;
-  "logoDark@3x"?: string;
-  "logoLight@3x"?: string;
-  "logoSquare@3x"?: string;
+  'logoDark@3x'?: string;
+  'logoLight@3x'?: string;
+  'logoSquare@3x'?: string;
 };

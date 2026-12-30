@@ -1,9 +1,9 @@
-const { defineConfig, globalIgnores } = require("eslint/config");
-const baseConfig = require("expo-module-scripts/eslint.config.base");
-const globals = require("globals");
+const { defineConfig, globalIgnores } = require('eslint/config');
+const baseConfig = require('expo-module-scripts/eslint.config.base');
+const globals = require('globals');
 
 module.exports = defineConfig([
-  globalIgnores(["build", "example"]),
+  globalIgnores(['build', 'example']),
   baseConfig,
-  { files: ["tests-node/**"], languageOptions: { globals: globals.node } },
+  { files: ['tests-node/**'], languageOptions: { globals: globals.node } },
 ]);

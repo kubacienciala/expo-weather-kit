@@ -2,89 +2,85 @@
 type OpenEnum<T extends string> = T | (string & {});
 
 export type WeatherCondition = OpenEnum<
-  | "blizzard"
-  | "blowingDust"
-  | "blowingSnow"
-  | "breezy"
-  | "clear"
-  | "cloudy"
-  | "drizzle"
-  | "flurries"
-  | "foggy"
-  | "freezingDrizzle"
-  | "freezingRain"
-  | "frigid"
-  | "hail"
-  | "haze"
-  | "heavyRain"
-  | "heavySnow"
-  | "hot"
-  | "hurricane"
-  | "isolatedThunderstorms"
-  | "mostlyClear"
-  | "mostlyCloudy"
-  | "partlyCloudy"
-  | "rain"
-  | "scatteredThunderstorms"
-  | "sleet"
-  | "smoky"
-  | "snow"
-  | "strongStorms"
-  | "sunFlurries"
-  | "sunShowers"
-  | "thunderstorms"
-  | "tropicalStorm"
-  | "windy"
-  | "wintryMix"
+  | 'blizzard'
+  | 'blowingDust'
+  | 'blowingSnow'
+  | 'breezy'
+  | 'clear'
+  | 'cloudy'
+  | 'drizzle'
+  | 'flurries'
+  | 'foggy'
+  | 'freezingDrizzle'
+  | 'freezingRain'
+  | 'frigid'
+  | 'hail'
+  | 'haze'
+  | 'heavyRain'
+  | 'heavySnow'
+  | 'hot'
+  | 'hurricane'
+  | 'isolatedThunderstorms'
+  | 'mostlyClear'
+  | 'mostlyCloudy'
+  | 'partlyCloudy'
+  | 'rain'
+  | 'scatteredThunderstorms'
+  | 'sleet'
+  | 'smoky'
+  | 'snow'
+  | 'strongStorms'
+  | 'sunFlurries'
+  | 'sunShowers'
+  | 'thunderstorms'
+  | 'tropicalStorm'
+  | 'windy'
+  | 'wintryMix'
 >;
 
 /** `precipitation` (type not specified) is only reported by the REST API. */
 export type PrecipitationType = OpenEnum<
-  "none" | "hail" | "mixed" | "rain" | "sleet" | "snow" | "precipitation"
+  'none' | 'hail' | 'mixed' | 'rain' | 'sleet' | 'snow' | 'precipitation'
 >;
 
-export type PressureTrend = OpenEnum<"rising" | "falling" | "steady">;
+export type PressureTrend = OpenEnum<'rising' | 'falling' | 'steady'>;
 
-export type UVIndexCategory = OpenEnum<
-  "low" | "moderate" | "high" | "veryHigh" | "extreme"
->;
+export type UVIndexCategory = OpenEnum<'low' | 'moderate' | 'high' | 'veryHigh' | 'extreme'>;
 
-export type AlertSeverity = OpenEnum<
-  "minor" | "moderate" | "severe" | "extreme" | "unknown"
->;
+export type AlertSeverity = OpenEnum<'minor' | 'moderate' | 'severe' | 'extreme' | 'unknown'>;
 
 export type AvailabilityKind = OpenEnum<
-  "available" | "temporarilyUnavailable" | "unsupported" | "unknown"
+  'available' | 'temporarilyUnavailable' | 'unsupported' | 'unknown'
 >;
 
 export type MoonPhase = OpenEnum<
-  | "new"
-  | "waxingCrescent"
-  | "firstQuarter"
-  | "waxingGibbous"
-  | "full"
-  | "waningGibbous"
-  | "lastQuarter"
-  | "waningCrescent"
+  | 'new'
+  | 'waxingCrescent'
+  | 'firstQuarter'
+  | 'waxingGibbous'
+  | 'full'
+  | 'waningGibbous'
+  | 'lastQuarter'
+  | 'waningCrescent'
 >;
 
 export type CompassDirection =
-  | "north"
-  | "northNortheast"
-  | "northeast"
-  | "eastNortheast"
-  | "east"
-  | "eastSoutheast"
-  | "southeast"
-  | "southSoutheast"
-  | "south"
-  | "southSouthwest"
-  | "southwest"
-  | "westSouthwest"
-  | "west"
-  | "westNorthwest"
-  | "northwest"
-  | "northNorthwest";
+  | 'north'
+  | 'northNortheast'
+  | 'northeast'
+  | 'eastNortheast'
+  | 'east'
+  | 'eastSoutheast'
+  | 'southeast'
+  | 'southSoutheast'
+  | 'south'
+  | 'southSouthwest'
+  | 'southwest'
+  | 'westSouthwest'
+  | 'west'
+  | 'westNorthwest'
+  | 'northwest'
+  | 'northNorthwest';
 
 /** Fields shared by current conditions and hourly forecasts. */
 type Conditions = {
@@ -302,8 +298,7 @@ export type WeatherRestConfig = {
    */
   token?: string | (() => MaybePromise<string>);
   /** Extra headers, e.g. your own auth for the proxy. */
-  headers?:
-    Record<string, string> | (() => MaybePromise<Record<string, string>>);
+  headers?: Record<string, string> | (() => MaybePromise<Record<string, string>>);
   /** BCP 47 tag for alerts and attribution. Defaults to the device language. */
   language?: string;
   /** Default for `WeatherOptions.timezone`. */
@@ -316,13 +311,13 @@ export type WeatherRestConfig = {
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
 };
 
-export type WeatherProvider = "native" | "rest";
+export type WeatherProvider = 'native' | 'rest';
 
 export type WeatherKitConfig = {
   /**
    * `auto` (default) uses the native framework when it is in the build and REST otherwise:
    * Android, web and Expo Go.
    */
-  provider?: "auto" | WeatherProvider;
+  provider?: 'auto' | WeatherProvider;
   rest?: WeatherRestConfig;
 };

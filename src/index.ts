@@ -1,6 +1,6 @@
-export * from "./ExpoWeatherKit.types";
-export { WeatherKitError } from "./WeatherKitError";
-export type { WeatherKitErrorCode } from "./WeatherKitError";
+export * from './ExpoWeatherKit.types';
+export { WeatherKitError } from './WeatherKitError';
+export type { WeatherKitErrorCode } from './WeatherKitError';
 export {
   configure,
   default,
@@ -8,4 +8,4 @@ export {
   getProvider,
   getWeatherAttribution,
   getWeatherQuery,
-} from "./ExpoWeatherKitModule";
+} from './ExpoWeatherKitModule';

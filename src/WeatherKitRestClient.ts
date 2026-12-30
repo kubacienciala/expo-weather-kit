@@ -3,8 +3,8 @@ import type {
   WeatherOptions,
   WeatherQueryResult,
   WeatherRestConfig,
-} from "./ExpoWeatherKit.types";
-import { WeatherKitError } from "./WeatherKitError";
+} from './ExpoWeatherKit.types';
+import { WeatherKitError } from './WeatherKitError';
 import {
   normalizeAlert,
   normalizeAvailability,
@@ -12,22 +12,22 @@ import {
   normalizeDay,
   normalizeHour,
   normalizeMinutes,
-} from "./normalize";
-import type { RestAttribution, RestWeather } from "./rest.types";
+} from './normalize';
+import type { RestAttribution, RestWeather } from './rest.types';
 
-const APPLE_ORIGIN = "https://weatherkit.apple.com";
+const APPLE_ORIGIN = 'https://weatherkit.apple.com';
 const APPLE_API = `${APPLE_ORIGIN}/api/v1`;
-const LEGAL_PAGE =
-  "https://developer.apple.com/weatherkit/data-source-attribution/";
+const LEGAL_PAGE = 'https://developer.apple.com/weatherkit/data-source-attribution/';
 const DEFAULT_TIMEOUT = 15_000;
 
-const toIso = (seconds: number) =>
-  new Date(seconds * 1000).toISOString().replace(/\.\d+Z$/, "Z");
+const toIso = (seconds: number) => new Date(seconds * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
+
+const currentHour = () => Math.floor(Date.now() / 3_600_000) * 3600;
 
 /** About 11 m. Avoids exponent notation in the URL and lets nearby requests share a cache. */
 const toCoordinate = (value: number) => Number(value.toFixed(4));
 
-function deviceSetting(key: "locale" | "timeZone", fallback: string): string {
+function deviceSetting(key: 'locale' | 'timeZone', fallback: string): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions()[key] || fallback;
   } catch {
@@ -36,25 +36,25 @@ function deviceSetting(key: "locale" | "timeZone", fallback: string): string {
 }
 
 function errorForStatus(status: number, reason: string): WeatherKitError {
-  const suffix = reason ? `: ${reason}` : "";
+  const suffix = reason ? `: ${reason}` : '';
   if (status === 401 || status === 403) {
     return new WeatherKitError(
-      "ERR_WEATHER_UNAUTHORIZED",
+      'ERR_WEATHER_UNAUTHORIZED',
       `WeatherKit rejected the request (${status})${suffix}. Check the developer token.`,
-      { status },
+      { status }
     );
   }
   if (status === 429) {
     return new WeatherKitError(
-      "ERR_WEATHER_RATE_LIMITED",
+      'ERR_WEATHER_RATE_LIMITED',
       `WeatherKit request limit exceeded (429)${suffix}`,
-      { status },
+      { status }
     );
   }
   return new WeatherKitError(
-    "ERR_WEATHER_REQUEST_FAILED",
+    'ERR_WEATHER_REQUEST_FAILED',
     `WeatherKit request failed (${status})${suffix}`,
-    { status },
+    { status }
   );
 }
 
@@ -62,7 +62,7 @@ function errorForStatus(status: number, reason: string): WeatherKitError {
 export class WeatherKitRestClient {
   constructor(
     private readonly config: WeatherRestConfig,
-    private readonly isWeb: boolean,
+    private readonly isWeb: boolean
   ) {}
 
   async query(options: WeatherOptions): Promise<WeatherQueryResult> {
@@ -73,37 +73,32 @@ export class WeatherKitRestClient {
 
     if ((options.alerts || options.availability) && !countryCode) {
       throw new WeatherKitError(
-        "ERR_WEATHER_INVALID_ARGUMENT",
-        "The WeatherKit REST API needs `countryCode` for `alerts` and `availability`.",
+        'ERR_WEATHER_INVALID_ARGUMENT',
+        'The WeatherKit REST API needs `countryCode` for `alerts` and `availability`.'
       );
     }
 
     const dataSets = [
-      options.current && "currentWeather",
-      hourly && "forecastHourly",
-      daily && "forecastDaily",
-      options.minute && "forecastNextHour",
-      options.alerts && "weatherAlerts",
+      options.current && 'currentWeather',
+      hourly && 'forecastHourly',
+      daily && 'forecastDaily',
+      options.minute && 'forecastNextHour',
+      options.alerts && 'weatherAlerts',
     ].filter((name): name is string => !!name);
 
     const position = `${toCoordinate(options.latitude)}/${toCoordinate(options.longitude)}`;
     const [weather, available] = await Promise.all([
       dataSets.length
-        ? this.request<RestWeather>(
-            `weather/${encodeURIComponent(this.language)}/${position}`,
-            {
-              dataSets: dataSets.join(","),
-              timezone:
-                options.timezone ??
-                this.config.timezone ??
-                deviceSetting("timeZone", "UTC"),
-              countryCode,
-              hourlyStart: hourlyRange && toIso(hourlyRange.start),
-              hourlyEnd: hourlyRange && toIso(hourlyRange.end),
-              dailyStart: dailyRange && toIso(dailyRange.start),
-              dailyEnd: dailyRange && toIso(dailyRange.end),
-            },
-          )
+        ? this.request<RestWeather>(`weather/${encodeURIComponent(this.language)}/${position}`, {
+            dataSets: dataSets.join(','),
+            timezone: options.timezone ?? this.config.timezone ?? deviceSetting('timeZone', 'UTC'),
+            countryCode,
+            // Next to a daily forecast, Apple starts the hours in the past unless told otherwise.
+            hourlyStart: hourly ? toIso(hourlyRange?.start ?? currentHour()) : undefined,
+            hourlyEnd: hourlyRange && toIso(hourlyRange.end),
+            dailyStart: dailyRange && toIso(dailyRange.start),
+            dailyEnd: dailyRange && toIso(dailyRange.end),
+          })
         : undefined,
       options.availability
         ? this.request<string[]>(`availability/${position}`, {
@@ -117,9 +112,9 @@ export class WeatherKitRestClient {
     } catch (cause) {
       if (cause instanceof WeatherKitError) throw cause;
       throw new WeatherKitError(
-        "ERR_WEATHER_INVALID_RESPONSE",
-        "The weather service returned data in an unexpected format.",
-        { cause },
+        'ERR_WEATHER_INVALID_RESPONSE',
+        'The weather service returned data in an unexpected format.',
+        { cause }
       );
     }
   }
@@ -129,37 +124,35 @@ export class WeatherKitRestClient {
     const load = (language: string) =>
       this.fetchJson<RestAttribution>(
         `${APPLE_ORIGIN}/attribution/${encodeURIComponent(language)}`,
-        {},
+        {}
       );
     let data: RestAttribution;
     try {
       data = await load(this.language);
     } catch (error) {
       // An unsupported language shouldn't hide the legally required mark.
-      if (!(error instanceof WeatherKitError) || error.status === undefined)
-        throw error;
-      data = await load("en");
+      if (!(error instanceof WeatherKitError) || error.status === undefined) throw error;
+      data = await load('en');
     }
-    const url = (path: string | undefined) =>
-      path ? new URL(path, APPLE_ORIGIN).href : undefined;
+    const url = (path: string | undefined) => (path ? new URL(path, APPLE_ORIGIN).href : undefined);
     return {
-      serviceName: data.serviceName ?? "Apple Weather",
+      serviceName: data.serviceName ?? 'Apple Weather',
       legalPageURL: LEGAL_PAGE,
-      legalAttributionText: "",
-      combinedMarkDarkURL: url(data["logoDark@3x"]),
-      combinedMarkLightURL: url(data["logoLight@3x"]),
-      squareMarkURL: url(data["logoSquare@3x"]),
+      legalAttributionText: '',
+      combinedMarkDarkURL: url(data['logoDark@3x']),
+      combinedMarkLightURL: url(data['logoLight@3x']),
+      squareMarkURL: url(data['logoSquare@3x']),
     };
   }
 
   private get language(): string {
-    return this.config.language ?? deviceSetting("locale", "en");
+    return this.config.language ?? deviceSetting('locale', 'en');
   }
 
   private normalize(
     weather: RestWeather | undefined,
     available: string[] | undefined,
-    options: WeatherOptions,
+    options: WeatherOptions
   ): WeatherQueryResult {
     const result: WeatherQueryResult = {};
     if (options.current && weather?.currentWeather) {
@@ -172,14 +165,14 @@ export class WeatherKitRestClient {
       result.daily = weather.forecastDaily.days.map(normalizeDay);
     }
     if (options.minute) {
-      result.minute = weather?.forecastNextHour
-        ? normalizeMinutes(weather.forecastNextHour)
-        : null;
+      // Unsupported regions get no data set or an empty one.
+      const nextHour = weather?.forecastNextHour;
+      result.minute = nextHour?.minutes.length ? normalizeMinutes(nextHour) : null;
     }
     if (options.alerts) {
       const alerts = weather?.weatherAlerts;
       result.alerts = (alerts?.alerts ?? []).map((alert) =>
-        normalizeAlert(alert, alerts?.detailsUrl),
+        normalizeAlert(alert, alerts?.detailsUrl)
       );
     }
     if (available) {
@@ -188,42 +181,36 @@ export class WeatherKitRestClient {
     return result;
   }
 
-  private async request<T>(
-    path: string,
-    query: Record<string, string | undefined>,
-  ): Promise<T> {
+  private async request<T>(path: string, query: Record<string, string | undefined>): Promise<T> {
     const { baseUrl, token, headers } = this.config;
     if (!baseUrl && this.isWeb) {
       throw new WeatherKitError(
-        "ERR_WEATHER_NOT_CONFIGURED",
-        "Browsers can't call Apple's WeatherKit REST API directly (no CORS). Set `rest.baseUrl` to your proxy, see `expo-weather-kit/server`.",
+        'ERR_WEATHER_NOT_CONFIGURED',
+        "Browsers can't call Apple's WeatherKit REST API directly (no CORS). Set `rest.baseUrl` to your proxy, see `expo-weather-kit/server`."
       );
     }
     if (!baseUrl && !token) {
       throw new WeatherKitError(
-        "ERR_WEATHER_NOT_CONFIGURED",
-        "WeatherKit REST is not configured. Call `configure({ rest: { baseUrl } })` or `configure({ rest: { token } })` first.",
+        'ERR_WEATHER_NOT_CONFIGURED',
+        'WeatherKit REST is not configured. Call `configure({ rest: { baseUrl } })` or `configure({ rest: { token } })` first.'
       );
     }
 
     const requestHeaders = {
-      ...(typeof headers === "function" ? await headers() : headers),
+      ...(typeof headers === 'function' ? await headers() : headers),
     };
-    const jwt = typeof token === "function" ? await token() : token;
+    const jwt = typeof token === 'function' ? await token() : token;
     if (jwt) requestHeaders.Authorization = `Bearer ${jwt}`;
 
     const search = Object.entries(query)
       .filter((entry): entry is [string, string] => !!entry[1])
       .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
-      .join("&");
-    const base = (baseUrl ?? APPLE_API).replace(/\/+$/, "");
+      .join('&');
+    const base = (baseUrl ?? APPLE_API).replace(/\/+$/, '');
     return this.fetchJson<T>(`${base}/${path}?${search}`, requestHeaders);
   }
 
-  private async fetchJson<T>(
-    url: string,
-    headers: Record<string, string>,
-  ): Promise<T> {
+  private async fetchJson<T>(url: string, headers: Record<string, string>): Promise<T> {
     const controller = new AbortController();
     let timedOut = false;
     const timer = setTimeout(() => {
@@ -245,26 +232,18 @@ export class WeatherKitRestClient {
         return JSON.parse(body) as T;
       } catch (cause) {
         throw new WeatherKitError(
-          "ERR_WEATHER_INVALID_RESPONSE",
-          "The weather service did not return JSON. Check `rest.baseUrl`.",
-          { status: response.status, cause },
+          'ERR_WEATHER_INVALID_RESPONSE',
+          'The weather service did not return JSON. Check `rest.baseUrl`.',
+          { status: response.status, cause }
         );
       }
     } catch (cause) {
       if (cause instanceof WeatherKitError) throw cause;
       throw timedOut
-        ? new WeatherKitError(
-            "ERR_WEATHER_TIMEOUT",
-            "The weather request timed out.",
-            { cause },
-          )
-        : new WeatherKitError(
-            "ERR_WEATHER_NETWORK",
-            "Could not reach the weather service.",
-            {
-              cause,
-            },
-          );
+        ? new WeatherKitError('ERR_WEATHER_TIMEOUT', 'The weather request timed out.', { cause })
+        : new WeatherKitError('ERR_WEATHER_NETWORK', 'Could not reach the weather service.', {
+            cause,
+          });
     } finally {
       clearTimeout(timer);
     }
@@ -274,8 +253,8 @@ export class WeatherKitRestClient {
 function readReason(body: string): string {
   try {
     const { reason } = JSON.parse(body) as { reason?: unknown };
-    return typeof reason === "string" ? reason : "";
+    return typeof reason === 'string' ? reason : '';
   } catch {
-    return "";
+    return '';
   }
 }

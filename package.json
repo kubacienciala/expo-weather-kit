@@ -76,5 +76,11 @@
       "/build/",
       "/example/"
     ]
+  },
+  "prettier": {
+    "printWidth": 100,
+    "singleQuote": true,
+    "bracketSameLine": true,
+    "trailingComma": "es5"
   }
 }

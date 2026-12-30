@@ -8,7 +8,7 @@ import type {
   UVIndexCategory,
   WeatherAlert,
   WeatherAvailability,
-} from "./ExpoWeatherKit.types";
+} from './ExpoWeatherKit.types';
 import type {
   RestAlert,
   RestCurrentWeather,
@@ -16,109 +16,104 @@ import type {
   RestDayPart,
   RestHour,
   RestNextHour,
-} from "./rest.types";
+} from './rest.types';
 
 // REST always reports metric units. The native module converts to the same ones.
-const CELSIUS = "°C";
-const KMH = "km/h";
-const MBAR = "mbar";
-const METERS = "m";
-const MM = "mm";
-const MM_PER_HOUR = "mm/h";
+const CELSIUS = '°C';
+const KMH = 'km/h';
+const MBAR = 'mbar';
+const METERS = 'm';
+const MM = 'mm';
+const MM_PER_HOUR = 'mm/h';
 
 const COMPASS: CompassDirection[] = [
-  "north",
-  "northNortheast",
-  "northeast",
-  "eastNortheast",
-  "east",
-  "eastSoutheast",
-  "southeast",
-  "southSoutheast",
-  "south",
-  "southSouthwest",
-  "southwest",
-  "westSouthwest",
-  "west",
-  "westNorthwest",
-  "northwest",
-  "northNorthwest",
+  'north',
+  'northNortheast',
+  'northeast',
+  'eastNortheast',
+  'east',
+  'eastSoutheast',
+  'southeast',
+  'southSoutheast',
+  'south',
+  'southSouthwest',
+  'southwest',
+  'westSouthwest',
+  'west',
+  'westNorthwest',
+  'northwest',
+  'northNorthwest',
 ];
 
 /** SF Symbols for each condition: one name, or `[day, night]`. */
 const SYMBOLS: Record<string, string | [string, string]> = {
-  blizzard: "wind.snow",
-  blowingDust: "sun.dust",
-  blowingSnow: "wind.snow",
-  breezy: "wind",
-  clear: ["sun.max", "moon.stars"],
-  cloudy: "cloud",
-  drizzle: "cloud.drizzle",
-  flurries: "cloud.snow",
-  foggy: "cloud.fog",
-  freezingDrizzle: "cloud.sleet",
-  freezingRain: "cloud.sleet",
-  frigid: "thermometer.snowflake",
-  hail: "cloud.hail",
-  haze: ["sun.haze", "moon.haze"],
-  heavyRain: "cloud.heavyrain",
-  heavySnow: "cloud.snow",
-  hot: "thermometer.sun",
-  hurricane: "hurricane",
-  isolatedThunderstorms: ["cloud.sun.bolt", "cloud.moon.bolt"],
-  mostlyClear: ["sun.max", "moon.stars"],
-  mostlyCloudy: ["cloud.sun", "cloud.moon"],
-  partlyCloudy: ["cloud.sun", "cloud.moon"],
-  rain: "cloud.rain",
-  scatteredThunderstorms: ["cloud.sun.bolt", "cloud.moon.bolt"],
-  sleet: "cloud.sleet",
-  smoky: "smoke",
-  snow: "cloud.snow",
-  strongStorms: "cloud.bolt.rain",
-  sunFlurries: "sun.snow",
-  sunShowers: ["cloud.sun.rain", "cloud.moon.rain"],
-  thunderstorms: "cloud.bolt.rain",
-  tropicalStorm: "tropicalstorm",
-  windy: "wind",
-  wintryMix: "cloud.sleet",
+  blizzard: 'wind.snow',
+  blowingDust: 'sun.dust',
+  blowingSnow: 'wind.snow',
+  breezy: 'wind',
+  clear: ['sun.max', 'moon.stars'],
+  cloudy: 'cloud',
+  drizzle: 'cloud.drizzle',
+  flurries: 'cloud.snow',
+  foggy: 'cloud.fog',
+  freezingDrizzle: 'cloud.sleet',
+  freezingRain: 'cloud.sleet',
+  frigid: 'thermometer.snowflake',
+  hail: 'cloud.hail',
+  haze: ['sun.haze', 'moon.haze'],
+  heavyRain: 'cloud.heavyrain',
+  heavySnow: 'cloud.snow',
+  hot: 'thermometer.sun',
+  hurricane: 'hurricane',
+  isolatedThunderstorms: ['cloud.sun.bolt', 'cloud.moon.bolt'],
+  mostlyClear: ['sun.max', 'moon.stars'],
+  mostlyCloudy: ['cloud.sun', 'cloud.moon'],
+  partlyCloudy: ['cloud.sun', 'cloud.moon'],
+  rain: 'cloud.rain',
+  scatteredThunderstorms: ['cloud.sun.bolt', 'cloud.moon.bolt'],
+  sleet: 'cloud.sleet',
+  smoky: 'smoke',
+  snow: 'cloud.snow',
+  strongStorms: 'cloud.bolt.rain',
+  sunFlurries: 'sun.snow',
+  sunShowers: ['cloud.sun.rain', 'cloud.moon.rain'],
+  thunderstorms: 'cloud.bolt.rain',
+  tropicalStorm: 'tropicalstorm',
+  windy: 'wind',
+  wintryMix: 'cloud.sleet',
 };
 
 /** `MostlyClear` → `mostlyClear`, the same codes the native framework uses. */
-const toCode = (value: string) =>
-  value.charAt(0).toLowerCase() + value.slice(1);
+const toCode = (value: string) => value.charAt(0).toLowerCase() + value.slice(1);
 
 /** `mostlyClear` → `Mostly Clear` */
 const toWords = (code: string) =>
-  code.charAt(0).toUpperCase() +
-  code.slice(1).replace(/([a-z])([A-Z])/g, "$1 $2");
+  code.charAt(0).toUpperCase() + code.slice(1).replace(/([a-z])([A-Z])/g, '$1 $2');
 
 const toSeconds = (iso: string) => Date.parse(iso) / 1000;
 
-const toOptionalSeconds = (iso: string | undefined) =>
-  iso ? toSeconds(iso) : undefined;
+const toOptionalSeconds = (iso: string | undefined) => (iso ? toSeconds(iso) : undefined);
 
-const toPrecipitation = (type: string) => (type === "clear" ? "none" : type);
+const toPrecipitation = (type: string) => (type === 'clear' ? 'none' : type);
 
 /** Drops absent keys, so results look the same as native ones. */
 function compact<T extends object>(object: T): T {
   return Object.fromEntries(
-    Object.entries(object).filter(
-      ([, value]) => value !== undefined && value !== null,
-    ),
+    Object.entries(object).filter(([, value]) => value !== undefined && value !== null)
   ) as T;
 }
 
 export function symbolFor(condition: string, isDaylight = true): string {
-  const symbol = SYMBOLS[condition] ?? "cloud";
-  return typeof symbol === "string" ? symbol : symbol[isDaylight ? 0 : 1];
+  const symbol = SYMBOLS[condition] ?? 'cloud';
+  return typeof symbol === 'string' ? symbol : symbol[isDaylight ? 0 : 1];
 }
 
 export function uvCategory(index: number): UVIndexCategory {
-  if (index <= 2) return "low";
-  if (index <= 5) return "moderate";
-  if (index <= 7) return "high";
-  if (index <= 10) return "veryHigh";
-  return "extreme";
+  if (index <= 2) return 'low';
+  if (index <= 5) return 'moderate';
+  if (index <= 7) return 'high';
+  if (index <= 10) return 'veryHigh';
+  return 'extreme';
 }
 
 export function compassDirection(degrees: number): CompassDirection {
@@ -154,9 +149,7 @@ function normalizeConditions(data: RestCurrentWeather | RestHour) {
     windSpeedUnit: KMH,
     windDirection: data.windDirection,
     windCompassDirection:
-      data.windDirection == null
-        ? undefined
-        : compassDirection(data.windDirection),
+      data.windDirection == null ? undefined : compassDirection(data.windDirection),
     windGust: data.windGust,
     windGustUnit: hasGust ? KMH : undefined,
   };
@@ -229,14 +222,11 @@ export function normalizeDay(data: RestDay): DayWeather {
     nauticalDusk: toOptionalSeconds(data.sunsetNautical),
     astronomicalDawn: toOptionalSeconds(data.sunriseAstronomical),
     astronomicalDusk: toOptionalSeconds(data.sunsetAstronomical),
-    moonPhase:
-      data.moonPhase === "thirdQuarter" ? "lastQuarter" : data.moonPhase,
+    moonPhase: data.moonPhase === 'thirdQuarter' ? 'lastQuarter' : data.moonPhase,
     moonrise: toOptionalSeconds(data.moonrise),
     moonset: toOptionalSeconds(data.moonset),
-    daytimeForecast:
-      data.daytimeForecast && normalizeDayPart(data.daytimeForecast),
-    overnightForecast:
-      data.overnightForecast && normalizeDayPart(data.overnightForecast),
+    daytimeForecast: data.daytimeForecast && normalizeDayPart(data.daytimeForecast),
+    overnightForecast: data.overnightForecast && normalizeDayPart(data.overnightForecast),
   });
 }
 
@@ -249,14 +239,11 @@ export function normalizeMinutes(data: RestNextHour): MinuteWeather[] {
   return data.minutes.map((minute) => {
     const date = toSeconds(minute.startTime);
     // REST gives the precipitation type per period, not per minute.
-    const period = periods.find(
-      ({ start, end }) => date >= start && date < end,
-    );
-    const precipitation = period
-      ? toPrecipitation(period.condition)
-      : minute.precipitationIntensity > 0
-        ? "precipitation"
-        : "none";
+    const period = periods.find(({ start, end }) => date >= start && date < end);
+    const type = period ? toPrecipitation(period.condition) : 'none';
+    // A period can be `clear` although some of its minutes have a chance of precipitation.
+    const precipitation =
+      type === 'none' && minute.precipitationIntensity > 0 ? 'precipitation' : type;
     return {
       date,
       precipitation,
@@ -268,10 +255,7 @@ export function normalizeMinutes(data: RestNextHour): MinuteWeather[] {
   });
 }
 
-export function normalizeAlert(
-  data: RestAlert,
-  collectionUrl = "",
-): WeatherAlert {
+export function normalizeAlert(data: RestAlert, collectionUrl = ''): WeatherAlert {
   return compact({
     summary: data.description,
     severity: data.severity,
@@ -282,10 +266,9 @@ export function normalizeAlert(
 }
 
 export function normalizeAvailability(dataSets: string[]): WeatherAvailability {
-  const kind = (name: string) =>
-    dataSets.includes(name) ? "available" : "unsupported";
+  const kind = (name: string) => (dataSets.includes(name) ? 'available' : 'unsupported');
   return {
-    alertAvailability: kind("weatherAlerts"),
-    minuteAvailability: kind("forecastNextHour"),
+    alertAvailability: kind('weatherAlerts'),
+    minuteAvailability: kind('forecastNextHour'),
   };
 }
