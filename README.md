@@ -1,5 +1,7 @@
 # expo-weather-kit
 
+[![npm](https://img.shields.io/npm/v/expo-weather-kit)](https://www.npmjs.com/package/expo-weather-kit) [![CI](https://github.com/kubacienciala/expo-weather-kit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kubacienciala/expo-weather-kit/actions/workflows/ci.yml)
+
 Apple WeatherKit for Expo and React Native. One typed API for current conditions, hourly, daily and minute forecasts, weather alerts and attribution, on every platform:
 
 ![Example app showing a sunny, snowy and clear night forecast, and weather details](docs/demo.webp)
@@ -239,6 +241,13 @@ npm run web        # in another
 For real data on Android and web, copy `.env.proxy.example` to `.env.proxy`, fill it in and use `npm run proxy` instead.
 
 On iOS the app uses the native framework. Set your own `bundleIdentifier` and `appleTeamId` in `example/app.json` and run `npm run ios`. To see REST data there, start the app with `EXPO_PUBLIC_WEATHER_PROVIDER=rest`.
+
+## Releasing
+
+1. Bump `version` in `package.json`, update `CHANGELOG.md` and merge to `main`.
+2. Publish a GitHub release with a matching tag, e.g. `v1.0.1`.
+
+The release workflow runs CI again and publishes to npm. Prereleases get the `next` tag.
 
 ## License
 
