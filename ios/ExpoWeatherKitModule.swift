@@ -1,255 +1,90 @@
+import CoreLocation
 import ExpoModulesCore
 import WeatherKit
-import CoreLocation
-import Foundation
 
-public struct WeatherOptions: Codable {
-    let latitude: Double
-    let longitude: Double
+struct DateRange: Record {
+  @Field var start: Double = 0
+  @Field var end: Double = 0
 
-    let current: Bool?
-    let hourly: Bool?
-    let daily: Bool?
-    let minute: Bool?
-    let alerts: Bool?
-    let availability: Bool?
-    
-    let hourlyRange: DateRange?
-    let dailyRange: DateRange?
+  var startDate: Date { Date(timeIntervalSince1970: start) }
+  var endDate: Date { Date(timeIntervalSince1970: end) }
 }
 
-public struct DateRange: Codable {
-    let start: Double
-    let end: Double
+struct WeatherOptions: Record {
+  @Field var latitude: Double = 0
+  @Field var longitude: Double = 0
+  @Field var current: Bool = false
+  @Field var hourly: Bool = false
+  @Field var daily: Bool = false
+  @Field var minute: Bool = false
+  @Field var alerts: Bool = false
+  @Field var availability: Bool = false
+  @Field var hourlyRange: DateRange?
+  @Field var dailyRange: DateRange?
 }
-
 
 public class ExpoWeatherKitModule: Module {
-    
-    public func definition() -> ModuleDefinition {
-        Name("ExpoWeatherKit")
-        
-        AsyncFunction("getCurrentWeather") { (latitude: Double, longitude: Double) async throws -> [String: Any] in
-            let location = CLLocation(latitude: latitude, longitude: longitude)
-            let service = WeatherService.shared
-            let weather = try await service.weather(for: location)
-            
-            let currentWeather = weather.currentWeather
-            
-            return [
-                "temperature": currentWeather.temperature.value,
-                "temperatureUnit": currentWeather.temperature.unit.symbol,
-                "condition": currentWeather.condition.description,
-                "humidity": currentWeather.humidity,
-                "windSpeed": currentWeather.wind.speed.value,
-                "windSpeedUnit": currentWeather.wind.speed.unit.symbol,
-                "windDirection": currentWeather.wind.direction.value,
-                "pressure": currentWeather.pressure.value,
-                "pressureUnit": currentWeather.pressure.unit.symbol,
-                "uvIndex": currentWeather.uvIndex.value,
-                "visibility": currentWeather.visibility.value,
-                "visibilityUnit": currentWeather.visibility.unit.symbol,
-                "date": ISO8601DateFormatter().string(from: currentWeather.date)
-            ]
-        }
-        
-        AsyncFunction("getWeatherQuery") { (options: [String: Any]) async throws -> [String: Any] in
-            
-            let jsonData = try JSONSerialization.data(withJSONObject: options)
-            let weatherOptions = try JSONDecoder().decode(WeatherOptions.self, from: jsonData)
-            
-            let location = CLLocation(latitude: weatherOptions.latitude, longitude: weatherOptions.longitude)
-            let service = WeatherService.shared
-            var result: [String: Any] = [:]
-            
-            // Current
-            if weatherOptions.current == true {
-                let currentWeather = try await service.weather(for: location, including: .current)
-                result["current"] = currentWeather.asJson()
-            }
-            
-            // Hourly
-            if let range = weatherOptions.hourlyRange {
-                let hourlyForecast = try await service.weather(
-                    for: location,
-                    including: .hourly(startDate: Date(timeIntervalSince1970: range.start),
-                                       endDate: Date(timeIntervalSince1970: range.end))
-                )
-                result["hourly"] = hourlyForecast.asJson()
-            } else if weatherOptions.hourly == true {
-                let hourlyForecast = try await service.weather(for: location, including: .hourly)
-                result["hourly"] = hourlyForecast.asJson()
-            }
-            
-            // Daily
-            if let range = weatherOptions.dailyRange {
-                let dailyForecast = try await service.weather(
-                    for: location,
-                    including: .daily(startDate: Date(timeIntervalSince1970: range.start),
-                                      endDate: Date(timeIntervalSince1970: range.end))
-                )
-                result["daily"] = dailyForecast.asJson()
-            } else if weatherOptions.daily == true {
-                let dailyForecast = try await service.weather(for: location, including: .daily)
-                result["daily"] = dailyForecast.asJson()
-            }
-            
-            // Minute
-            if weatherOptions.minute == true {
-                if let minuteForecast = try? await service.weather(for: location, including: .minute) {
-                    result["minute"] = minuteForecast.asJson()
-                } else {
-                    result["minute"] = NSNull()
-                }
-            }
-            
-            // Alerts
-            if weatherOptions.alerts == true {
-                if let alerts = try? await service.weather(for: location, including: .alerts) {
-                    result["alerts"] = alerts.map { alert in
-                        var alertDict: [String: Any] = [
-                            "summary": alert.summary,
-                            "severity": alert.severity.rawValue,
-                            "source": alert.source,
-                            "detailsURL": alert.detailsURL.absoluteString
-                        ]
-                        if let region = alert.region {
-                            alertDict["region"] = region
-                        }
-                        return alertDict
-                    }
-                } else {
-                    result["alerts"] = []
-                }
-            }
-            
-            // Availability
-            if weatherOptions.availability == true {
-                if let availability = try? await service.weather(for: location, including: .availability) {
-                    result["availability"] = [
-                        "alertAvailability": availability.alertAvailability.rawValue,
-                        "minuteAvailability": availability.minuteAvailability.rawValue
-                    ]
-                } else {
-                    result["availability"] = [:]
-                }
-            }
-            
-            return result
-        }
-        
-        AsyncFunction("getWeatherAttribution") { () async throws -> [String: Any] in
-            let attribution = try await WeatherService.shared.attribution
-            var result: [String: Any] = [
-                "serviceName": attribution.serviceName,
-                "legalPageURL": attribution.legalPageURL.absoluteString
-            ]
-            
-            // legalAttributionText is only available in iOS 16.4+
-            if #available(iOS 16.4, *) {
-                result["legalAttributionText"] = attribution.legalAttributionText
-            } else {
-                result["legalAttributionText"] = ""
-            }
-            
-            // These properties are non-optional URL types
-            result["combinedMarkDarkURL"] = attribution.combinedMarkDarkURL.absoluteString
-            result["combinedMarkLightURL"] = attribution.combinedMarkLightURL.absoluteString
-            result["squareMarkURL"] = attribution.squareMarkURL.absoluteString
-            
-            return result
-        }
+  public func definition() -> ModuleDefinition {
+    Name("ExpoWeatherKit")
+
+    AsyncFunction("getWeatherQuery") { (options: WeatherOptions) async throws -> [String: Any] in
+      do {
+        return try await fetchWeather(options)
+      } catch {
+        throw weatherException(from: error)
+      }
     }
+
+    AsyncFunction("getWeatherAttribution") { () async throws -> [String: Any] in
+      do {
+        return try await WeatherService.shared.attribution.asJson()
+      } catch {
+        throw weatherException(from: error)
+      }
+    }
+  }
 }
 
-extension CurrentWeather {
-    func asJson() -> [String: Any] {
-        [
-            "temperature": temperature.value,
-            "temperatureUnit": temperature.unit.symbol,
-            "condition": condition.description,
-            "humidity": humidity,
-            "windSpeed": wind.speed.value,
-            "windSpeedUnit": wind.speed.unit.symbol,
-            "windDirection": wind.direction.value,
-            "pressure": pressure.value,
-            "pressureUnit": pressure.unit.symbol,
-            "uvIndex": uvIndex.value,
-            "visibility": visibility.value,
-            "visibilityUnit": visibility.unit.symbol,
-            "date": ISO8601DateFormatter().string(from: date)
-        ]
-    }
+/// Requests the selected data sets concurrently.
+private func fetchWeather(_ options: WeatherOptions) async throws -> [String: Any] {
+  let location = CLLocation(latitude: options.latitude, longitude: options.longitude)
+  let service = WeatherService.shared
+
+  let hourlyQuery: WeatherQuery<Forecast<HourWeather>>? =
+    options.hourlyRange.map { .hourly(startDate: $0.startDate, endDate: $0.endDate) }
+    ?? (options.hourly ? .hourly : nil)
+  let dailyQuery: WeatherQuery<Forecast<DayWeather>>? =
+    options.dailyRange.map { .daily(startDate: $0.startDate, endDate: $0.endDate) }
+    ?? (options.daily ? .daily : nil)
+
+  async let current = fetch(options.current ? .current : nil, for: location, from: service)
+  async let hourly = fetch(hourlyQuery, for: location, from: service)
+  async let daily = fetch(dailyQuery, for: location, from: service)
+  async let minute = fetch(options.minute ? .minute : nil, for: location, from: service)
+  async let alerts = fetch(options.alerts ? .alerts : nil, for: location, from: service)
+  async let availability = fetch(
+    options.availability ? .availability : nil, for: location, from: service)
+
+  var result: [String: Any] = [:]
+  result["current"] = try await current?.asJson()
+  result["hourly"] = try await hourly?.forecast.map { $0.asJson() }
+  result["daily"] = try await daily?.forecast.map { $0.asJson() }
+  // The inner optional is nil where Apple doesn't offer the data set.
+  if let forecast = try await minute {
+    result["minute"] = forecast?.forecast.map { $0.asJson() } ?? NSNull()
+  }
+  if let list = try await alerts {
+    result["alerts"] = (list ?? []).map { $0.asJson() }
+  }
+  result["availability"] = try await availability?.asJson()
+  return result
 }
 
-// MARK: - Extensions
-extension Forecast where Element == HourWeather {
-    func asJson() -> [[String: Any]] {
-        self.forecast.map { hour in
-            var result: [String: Any] = [
-                "date": hour.date.timeIntervalSince1970,
-                "temperature": hour.temperature.value,
-                "temperatureUnit": hour.temperature.unit.symbol,
-                "apparentTemperature": hour.apparentTemperature.value,
-                "apparentTemperatureUnit": hour.apparentTemperature.unit.symbol,
-                "condition": hour.condition.rawValue,
-                "humidity": hour.humidity,
-                "dewPoint": hour.dewPoint.value,
-                "dewPointUnit": hour.dewPoint.unit.symbol,
-                "pressure": hour.pressure.value,
-                "pressureUnit": hour.pressure.unit.symbol,
-                "pressureTrend": hour.pressureTrend.rawValue,
-                "cloudCover": hour.cloudCover,
-                "isDaylight": hour.isDaylight,
-                "visibility": hour.visibility.value,
-                "visibilityUnit": hour.visibility.unit.symbol,
-                "uvIndex": hour.uvIndex.value,
-                "uvIndexCategory": hour.uvIndex.category.rawValue,
-                "windSpeed": hour.wind.speed.value,
-                "windSpeedUnit": hour.wind.speed.unit.symbol,
-                "windDirection": hour.wind.direction.value,
-                "precipitation": hour.precipitation.rawValue,
-                "precipitationChance": hour.precipitationChance,
-                "symbolName": hour.symbolName
-            ]
-            
-            if let gust = hour.wind.gust {
-                result["windGust"] = gust.value
-                result["windGustUnit"] = gust.unit.symbol
-            }
-            
-            return result
-        }
-    }
+private func fetch<T: Sendable>(
+  _ query: WeatherQuery<T>?, for location: CLLocation, from service: WeatherService
+) async throws -> T? {
+  guard let query else {
+    return nil
+  }
+  return try await service.weather(for: location, including: query)
 }
-
-extension Forecast where Element == DayWeather {
-    func asJson() -> [[String: Any]] {
-        self.forecast.map { day in
-            [
-                "date": day.date.timeIntervalSince1970,
-                "high": day.highTemperature.value,
-                "highUnit": day.highTemperature.unit.symbol,
-                "low": day.lowTemperature.value,
-                "lowUnit": day.lowTemperature.unit.symbol,
-                "condition": day.condition.rawValue
-            ]
-        }
-    }
-}
-
-extension Forecast where Element == MinuteWeather {
-    func asJson() -> [[String: Any]] {
-        self.forecast.map { minute in
-            [
-                "date": minute.date.timeIntervalSince1970,
-                "precipitationDescription": minute.precipitationIntensity.value > 0 ? "Rain" : "None",
-                "precipitationChance": minute.precipitationChance,
-                "precipitationIntensity": minute.precipitationIntensity.value,
-                "precipitationIntensityUnit": minute.precipitationIntensity.unit.symbol
-            ]
-        }
-    }
-}
-
-

@@ -1,9 +1,6 @@
 {
-  "platforms": ["apple", "android", "web"],
+  "platforms": ["apple", "web"],
   "apple": {
     "modules": ["ExpoWeatherKitModule"]
-  },
-  "android": {
-    "modules": ["expo.modules.weatherkit.ExpoWeatherKitModule"]
   }
 }

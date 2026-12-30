@@ -1,244 +1,243 @@
 # expo-weather-kit
 
-Modern Expo / React Native bindings for Apple WeatherKit. Retrieve current conditions, hourly & daily forecasts, minute‑level precipitation, alerts, availability metadata, and WeatherKit attribution through a single, typed API.
+Apple WeatherKit for Expo and React Native. One typed API for current conditions, hourly, daily and minute forecasts, weather alerts and attribution, on every platform:
 
----
+![Example app showing a sunny, snowy and clear night forecast, and weather details](docs/demo.webp)
 
-## Platform Support
+<p align="center"><sub>The <a href="example">example app</a> running on web with sample data. <a href="#example">Try it</a> without an Apple account.</sub></p>
 
-| Platform                  | Status | Notes                                                                                       |
-| ------------------------- | ------ | ------------------------------------------------------------------------------------------- |
-| iOS / iPadOS              | ✅     | Requires iOS 16+ and a paid Apple Developer account with the WeatherKit capability enabled. |
-| macOS Catalyst            | ✅     | Same requirements as iOS.                                                                   |
-| watchOS / tvOS / visionOS | ⚠️     | WeatherKit APIs are available, but this package has only been tested on iOS so far.         |
-| Android / Web             | ⚠️     | Module exports throw descriptive errors (WeatherKit is an Apple service).                   |
+| Platform        | Data source                                    | What you need                        |
+| --------------- | ---------------------------------------------- | ------------------------------------ |
+| iOS, iPadOS 16+ | Native WeatherKit framework                    | WeatherKit entitlement               |
+| Android         | WeatherKit REST API                            | Your proxy, or a token from a server |
+| Web             | WeatherKit REST API                            | Your proxy                           |
+| Expo Go         | WeatherKit REST API (no native module there)   | Same as Android                      |
 
----
+The native module and the REST client return the same fields in the same metric units. tvOS 16+ should work through the native module but hasn't been tested.
 
-## Requirements
-
-- Expo SDK 50+ (or bare React Native ≥ 0.73) with the new architecture enabled.
-- Xcode 15+ and CocoaPods 1.15+.
-- Apple Developer Program membership.
-- WeatherKit App Service toggled on for your Bundle ID in the [Apple Developer portal](https://developer.apple.com/account/resources/identifiers/list) (see instructions below).
-
----
-
-## Configure Your Expo Project
-
-Add / merge the following structure into `app.json` (or `app.config.js`). The indentation shows the full tree so it’s easy to copy into an existing config:
-
-```jsonc
-{
-  "expo": {
-    "ios": {
-      "entitlements": {
-        "com.apple.developer.weatherkit": true,
-      },
-    },
-    "plugins": [
-      [
-        "expo-build-properties",
-        {
-          "ios": {
-            "deploymentTarget": "16.0",
-          },
-        },
-      ],
-    ],
-  },
-}
-```
-
-> **Why the entitlements & plugin?**
->
-> - `com.apple.developer.weatherkit` tells Xcode to embed the WeatherKit entitlement in your provisioning profile.
-> - `expo-build-properties` ensures EAS / `expo run:ios` compiles against iOS 16+ (the minimum for WeatherKit).
-
----
+WeatherKit requires an [Apple Developer Program](https://developer.apple.com/programs/) membership, on all platforms.
 
 ## Installation
 
 ```bash
-npm install expo-weather-kit
-# or
-yarn add expo-weather-kit
+npx expo install expo-weather-kit
 ```
 
-After you merge the configuration above, regenerate the native projects and pods:
+## iOS setup
 
-```bash
-npx expo prebuild --clean   # managed Expo: rebuilds ios/ with new entitlements + plugins
-npx pod-install             # in bare or after prebuild to sync CocoaPods
+1. Add the config plugin, which sets the `com.apple.developer.weatherkit` entitlement:
+
+   ```json
+   {
+     "expo": {
+       "plugins": ["expo-weather-kit"]
+     }
+   }
+   ```
+
+2. In [Identifiers](https://developer.apple.com/account/resources/identifiers/list), open your App ID and enable **WeatherKit** under both **Capabilities** and **App Services**.
+
+3. Rebuild the app: `npx expo prebuild --clean && npx expo run:ios`, or a new EAS build.
+
+If your app doesn't use a config plugin setup, add the WeatherKit capability in Xcode. If your deployment target is below iOS 16, raise it with [`expo-build-properties`](https://docs.expo.dev/versions/latest/sdk/build-properties/).
+
+## Android and web setup
+
+The REST API needs a token signed with a private key. **The key must stay on a server**: anyone can extract it from an app or a web page. This package includes the server part.
+
+### 1. Create the credentials
+
+In your Apple Developer account:
+
+- [Keys](https://developer.apple.com/account/resources/authkeys/list): create a key with **WeatherKit** enabled and download the `.p8` file. Note its Key ID.
+- [Identifiers](https://developer.apple.com/account/resources/identifiers/list): create a **Services ID**, e.g. `com.example.weatherkit-client`.
+
+### 2. Deploy the proxy
+
+`createWeatherKitHandler` takes a standard `Request` and returns a `Response`, so it runs in Expo Router API routes, Next.js route handlers, Cloudflare Workers, Deno, Bun and Node 20+. With Expo Router:
+
+```ts
+// app/api/weather/[...path]+api.ts
+import { createWeatherKitHandler } from 'expo-weather-kit/server';
+
+export const GET = createWeatherKitHandler({
+  teamId: process.env.APPLE_TEAM_ID!,
+  serviceId: process.env.WEATHERKIT_SERVICE_ID!,
+  keyId: process.env.WEATHERKIT_KEY_ID!,
+  privateKey: process.env.WEATHERKIT_PRIVATE_KEY!, // contents of the .p8 file
+});
 ```
 
----
+Never give these variables the `EXPO_PUBLIC_` prefix, which would put them in the app.
 
-## Enable WeatherKit in Apple Developer Portal
+| Option           | Default                | Description                                                                           |
+| ---------------- | ---------------------- | ------------------------------------------------------------------------------------- |
+| `allowedOrigins` | same origin only       | Origins that may call the proxy from a browser, or `'*'`. Then also route `OPTIONS` to the handler. |
+| `authorize`      | allows everyone        | `(request) => boolean`. Return `false` to answer 401.                                 |
+| `cacheControl`   | `public, max-age=300`  | Header for successful answers. `private, max-age=300` when `authorize` is set.        |
 
-1. Sign in to [Identifiers → App IDs](https://developer.apple.com/account/resources/identifiers/list).
-2. Select the Bundle ID you configured above.
-3. Scroll to **App Services** and tick **WeatherKit**. It should look like the screenshot below (blue checkmark next to WeatherKit).
-4. Save the changes so the capability propagates to your provisioning profiles. (The “WeatherKit” row should show a blue checkmark in App Services.)
+> CORS only restricts browsers. Requests through a public proxy count towards your WeatherKit quota, so protect it with `authorize` or your host's rate limiting.
 
-> If you’re using automatic signing, Xcode will refresh signing assets the next time you build. For EAS, run `eas device:configure` or regenerate credentials so the new entitlement is picked up.
+### 3. Configure the app
 
----
+Once, before the first request:
+
+```ts
+import { configure } from 'expo-weather-kit';
+
+configure({
+  rest: {
+    baseUrl: 'https://example.com/api/weather',
+    countryCode: 'US', // needed for alerts and availability
+  },
+});
+```
+
+iOS builds keep using the native framework and ignore `rest`.
+
+### Without a proxy (Android only)
+
+Android can call Apple directly with a short-lived token from your server. Create it there with `createWeatherKitToken` from `expo-weather-kit/server`:
+
+```ts
+configure({
+  rest: { token: () => getCachedTokenFromMyServer() }, // runs before every request
+});
+```
+
+This can't work on web: Apple's API rejects the CORS preflight request that browsers send.
 
 ## Usage
 
 ```ts
-import ExpoWeatherKit from 'expo-weather-kit';
+import { getCurrentWeather, getWeatherQuery } from 'expo-weather-kit';
 
-const { latitude, longitude } = { latitude: 37.779, longitude: -122.419 };
+const current = await getCurrentWeather(37.779, -122.419);
+console.log(current.temperature, current.conditionDescription);
 
-// Minimal: current conditions
-const current = await ExpoWeatherKit.getCurrentWeather(latitude, longitude);
-console.log(current.temperature, current.condition);
-
-// Full control: fetch only the datasets you need
-const result = await ExpoWeatherKit.getWeatherQuery({
-  latitude,
-  longitude,
-  current: true,
-  hourly: true,
+const now = Date.now() / 1000;
+const { hourly, daily, minute, alerts } = await getWeatherQuery({
+  latitude: 37.779,
+  longitude: -122.419,
+  hourlyRange: { start: now, end: now + 12 * 3600 },
   daily: true,
   minute: true,
   alerts: true,
-  availability: true,
+  countryCode: 'US',
+  timezone: 'America/Los_Angeles',
 });
-
-console.log(result.hourly?.[0]?.apparentTemperature);
-console.log(result.alerts?.map((alert) => alert.summary));
-
-// Get attribution (required for displaying weather data)
-const attribution = await ExpoWeatherKit.getWeatherAttribution();
-console.log('Service:', attribution.serviceName);
-console.log('Legal Text:', attribution.legalAttributionText);
-// Display the Apple Weather mark and link to legalPageURL
 ```
 
-### `getCurrentWeather(lat, lon)`
-
-Returns a lightweight snapshot:
-
-```ts
-type CurrentWeather = {
-  temperature: number;
-  temperatureUnit: string;
-  condition: string; // e.g. "cloudy"
-  humidity: number; // 0–1
-  windSpeed: number;
-  windSpeedUnit: string;
-  windDirection: number; // degrees
-  pressure: number;
-  pressureUnit: string;
-  uvIndex: number;
-  visibility: number;
-  visibilityUnit: string;
-  date: string; // ISO 8601
-};
-```
+The functions are also available on the default export: `ExpoWeatherKit.getCurrentWeather(…)`.
 
 ### `getWeatherQuery(options)`
 
-Pass booleans to opt into each dataset (current, hourly, daily, minute, alerts, availability). Optional `hourlyRange` / `dailyRange` (Unix seconds) let you limit datasets for custom charts.
+| Option                       | Description                                                                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------------- |
+| `latitude`, `longitude`      | Required.                                                                                         |
+| `current`, `hourly`, `daily` | Data sets to fetch.                                                                               |
+| `minute`                     | Precipitation for the next hour. `null` where Apple doesn't offer it.                             |
+| `alerts`                     | Severe weather alerts.                                                                            |
+| `availability`               | Whether alerts and minute forecasts are supported at the location.                                |
+| `hourlyRange`, `dailyRange`  | `{ start, end }` as Unix timestamps in **seconds**. Fetches the data set even without its flag.   |
+| `countryCode`                | REST only. ISO code of the location's country. Required for `alerts` and `availability`.          |
+| `timezone`                   | REST only. IANA zone of the location, used to split days. Defaults to the device's zone.          |
 
-> **Range limits (Apple WeatherKit):**
->
-> - Historical data is only available from **1 Aug 2021** onward.
-> - Forecasts can extend at most **10 days into the future**.
-> - Each request returns a maximum of **10 days**.
-> - A calendar day is included when local midnight falls within `[startDate, endDate)`.
+Only the requested data sets are fetched and returned. Apple limits ranges: each request returns up to 10 days, forecasts reach 10 days ahead, and history starts on August 1, 2021.
 
-Returns:
+An empty `alerts` array means there are no alerts _or_ the region doesn't support them. Check `availability` to tell which.
 
-```ts
-type WeatherQueryResult = {
-  current?: CurrentWeather;
-  hourly?: HourWeather[];
-  daily?: DayWeather[];
-  minute?: MinuteWeather[] | null;
-  alerts?: WeatherAlert[];
-  availability?: WeatherAvailability;
-};
+### Data
+
+All values are metric: `°C`, `km/h`, `mbar`, `m`, `mm` and `mm/h`. Units are also included, e.g. `temperatureUnit`. Fractions such as `humidity` and `precipitationChance` are 0–1. Dates are Unix timestamps in seconds, except `current.date`, which is an ISO 8601 string. See [the types](src/ExpoWeatherKit.types.ts) for all fields.
+
+Use `condition` (`mostlyCloudy`) for logic and `conditionDescription` (`Mostly Cloudy`) for display.
+
+Differences between the data sources:
+
+| Field                                   | Native                                | REST                                      |
+| --------------------------------------- | ------------------------------------- | ----------------------------------------- |
+| `conditionDescription`                  | Localized                             | English                                   |
+| `symbolName` (SF Symbols)               | From Apple                            | Derived from the condition                |
+| `daytimeForecast`, `overnightForecast`  | iOS 18+                               | Yes                                       |
+| Precipitation type `precipitation`      | Never                                 | When Apple doesn't specify the type       |
+| Day boundaries                          | Location's time zone                  | `timezone`                                |
+| `legalAttributionText`                  | iOS 16.4+                             | Empty, link to `legalPageURL`             |
+
+### `getWeatherAttribution()`
+
+Apple [requires](https://developer.apple.com/weatherkit/#attribution-requirements) apps that show WeatherKit data to display the Apple Weather mark and a link to the legal page. This works on every platform without any configuration.
+
+```tsx
+const attribution = await getWeatherAttribution();
+
+<Pressable onPress={() => Linking.openURL(attribution.legalPageURL)}>
+  <Image
+    source={{ uri: isDark ? attribution.combinedMarkDarkURL : attribution.combinedMarkLightURL }}
+    accessibilityLabel={attribution.serviceName}
+    resizeMode="contain"
+    style={{ width: 100, height: 20 }}
+  />
+</Pressable>;
 ```
 
-Each type mirrors the Swift data we serialize (temperature units, UV index categories, gust speed, etc.), so you never have to touch the native layer.
+### `configure(config)`
 
-### `getWeatherAttribution(): Promise<WeatherAttribution>`
+| Option             | Default             | Description                                                        |
+| ------------------ | ------------------- | ------------------------------------------------------------------ |
+| `provider`         | `'auto'`            | `'native'` or `'rest'` to force one. `auto` prefers native.        |
+| `rest.baseUrl`     | Apple's API         | URL of your proxy.                                                 |
+| `rest.token`       | –                   | Token, or a function that returns one.                             |
+| `rest.headers`     | –                   | Extra headers, or a function that returns them.                    |
+| `rest.language`    | Device language     | Language of alerts and the attribution mark.                       |
+| `rest.timezone`    | Device time zone    | Default `timezone` for queries.                                    |
+| `rest.countryCode` | –                   | Default `countryCode` for queries.                                 |
+| `rest.timeoutMs`   | `15000`             | Request timeout.                                                   |
+| `rest.fetch`       | Global `fetch`      | Custom fetch implementation.                                       |
 
-Returns attribution information required for displaying weather data from Apple WeatherKit. **This is a legal requirement** for apps that display weather data.
+`getProvider()` returns the provider in use: `'native'` or `'rest'`. A failed native request doesn't switch to REST on its own.
 
-```ts
-type WeatherAttribution = {
-  serviceName: string;
-  legalPageURL: string;
-  legalAttributionText: string;
-  combinedMarkDarkURL?: string;
-  combinedMarkLightURL?: string;
-  squareMarkURL?: string;
-};
-```
+### Errors
 
-**⚠️ Legal Requirements:**
+Every function rejects with a `WeatherKitError`:
 
-If your app displays any weather data from Apple (other than weather alerts or value-added services), you **must**:
-
-1. Display the **Apple Weather trademark** (the "Weather" mark) using the provided mark URLs (`combinedMarkLightURL`, `combinedMarkDarkURL`, or `squareMarkURL`).
-2. Provide a link to the **legal attribution page** (`legalPageURL`) that contains copyright information about weather data sources.
-3. Make the **legal attribution text** (`legalAttributionText`) available to users, especially for apps that cannot display the attribution URL contents in a Safari view.
-
-Example:
-
-```ts
-const attribution = await ExpoWeatherKit.getWeatherAttribution();
-console.log('Service:', attribution.serviceName);
-console.log('Legal Text:', attribution.legalAttributionText);
-console.log('Legal Page:', attribution.legalPageURL);
-// Display the mark image from attribution.combinedMarkLightURL or combinedMarkDarkURL
-```
-
----
-
-## Example App
-
-`example/App.tsx` demonstrates the full WeatherKit API with a complete UI. It includes:
-
-- CTA buttons (Current Weather / Full Query / Query with custom ranges / Get Attribution)
-- Cards for each dataset with pretty typography
-- Alert list highlighting severity, source, and region
-- Attribution information with legal text and mark images
-
-**⚠️ Important:** The example app is configured with a specific Bundle ID and Apple Team ID. To run it, you must:
-
-1. Update `example/app.json` with your own:
-   - `bundleIdentifier` (must match a Bundle ID in your Apple Developer account)
-   - `appleTeamId` (your Apple Developer Team ID)
-2. Enable WeatherKit for that Bundle ID in the [Apple Developer Portal](https://developer.apple.com/account/resources/identifiers/list)
-3. Run `npx expo prebuild --clean` and `npx pod-install` after making changes
-
-The example code serves as a reference implementation. You can copy patterns from `example/App.tsx` into your own app.
-
-### Demo Video
-
-Here's a screen recording of the example app in action:
-
-https://github.com/user-attachments/assets/862db7d2-bd4e-45ef-afe3-aedc66c8bc01
-
-> **Note:** The video demonstrates fetching current weather, hourly/daily forecasts, minute-by-minute precipitation, alerts, and attribution with mark images.
-
----
+| `code`                         | Meaning                                                                     |
+| ------------------------------ | --------------------------------------------------------------------------- |
+| `ERR_WEATHER_NOT_CONFIGURED`   | No native module and no usable `rest` configuration                         |
+| `ERR_WEATHER_INVALID_ARGUMENT` | Wrong coordinates or range, or a missing `countryCode`                      |
+| `ERR_WEATHER_UNAUTHORIZED`     | Missing entitlement or App Service (native), or a rejected token (REST)     |
+| `ERR_WEATHER_RATE_LIMITED`     | Request limit exceeded                                                      |
+| `ERR_WEATHER_NETWORK`          | No connection                                                               |
+| `ERR_WEATHER_TIMEOUT`          | The request took too long                                                   |
+| `ERR_WEATHER_REQUEST_FAILED`   | Another HTTP error, see `status`                                            |
+| `ERR_WEATHER_INVALID_RESPONSE` | Unexpected answer, often a wrong `baseUrl`                                  |
+| `ERR_WEATHER_UNKNOWN`          | Any other native error, see `cause`                                         |
 
 ## Troubleshooting
 
-- ❌ _“Value of type ‘X’ has no member ‘Y’”_ – ensure you’re compiling with Xcode 15+ and iOS 16+ SDKs.
-- ❌ _“Missing entitlement com.apple.developer.weatherkit”_ – double‑check the Apple Developer portal toggle and regenerate credentials.
-- ❌ _“Error: The operation couldn't be completed. (WeatherDaemon.WDSJWTAuthenticatorServiceListener.Errors error 2)”_ – this means you haven't enabled the **WeatherKit** service for your Bundle ID in the [Apple Developer Portal](https://developer.apple.com/account/resources/identifiers/list). Go to your App ID, scroll to App Services, and ensure WeatherKit is checked. Save and regenerate your provisioning profiles.
-- 🤔 Need more data sets (statistics, astronomical events)? PRs welcome!
+- **`ERR_WEATHER_UNAUTHORIZED` on iOS** (`WDSJWTAuthenticatorServiceListener`): enable WeatherKit under both Capabilities and App Services for the App ID, then rebuild. New settings can take a while to work.
+- **`NOT_ENABLED` from REST**: the Team ID, Key ID or Services ID is wrong, or the key doesn't have WeatherKit enabled.
 
----
+## Example
+
+[`example`](example) is a small weather app built with this package only: city switcher, next-hour precipitation, hourly and 10-day forecasts, alerts and attribution.
+
+```bash
+npm install && npm run build
+cd example && npm install --legacy-peer-deps
+```
+
+Try it with made-up weather, no Apple account needed:
+
+```bash
+npm run proxy:demo # in one terminal
+npm run web        # in another
+```
+
+For real data on Android and web, copy `.env.proxy.example` to `.env.proxy`, fill it in and use `npm run proxy` instead.
+
+On iOS the app uses the native framework. Set your own `bundleIdentifier` and `appleTeamId` in `example/app.json` and run `npm run ios`. To see REST data there, start the app with `EXPO_PUBLIC_WEATHER_PROVIDER=rest`.
 
 ## License
 
-MIT © 2025 Jakub Cienciala. Contributions are welcome via GitHub issues / PRs.
+MIT © Jakub Cienciala
